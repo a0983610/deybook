@@ -53,6 +53,16 @@ function ok(name, cond, detail) {
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+/* 詢問框（E155，D201）：游標在哪顆、哪幾顆是實心強調色（底色＝--accent）。對的時候是 [游標那顆, [游標那顆]] */
+const askLook = (win, id) => win.evaluate(id => {
+  const p = document.body.appendChild(document.createElement('i'));
+  p.style.background = 'var(--accent)';
+  const acc = getComputedStyle(p).backgroundColor;
+  p.remove();
+  const btns = [...document.querySelectorAll(`#${id} .noteAskBtns button`)].filter(b => !b.hidden);
+  return [document.activeElement.id, btns.filter(b => getComputedStyle(b).backgroundColor === acc).map(b => b.id)];
+}, id);
+const askAt = (look, btn) => same(look, [btn, [btn]]);
 async function waitFor(fn, ms = 4000) {
   const t0 = Date.now();
   for (;;) {
@@ -2119,8 +2129,9 @@ async function run(tmpRoot) {
     ok('E80 刪有記事的資料夾：先問（寫有幾份）、「存」換成「確定刪除」、沒有「不存」、游標在取消',
       await waitFor(() => shown('#noteAsk')) && (await win.textContent('#noteAskMsg')).includes('「公司」資料夾裡有 2 份記事') && (await win.textContent('#noteAskSave')) === '確定刪除'
       && !(await shown('#noteAskDrop')) && (await activeId()) === 'noteAskCancel', await win.textContent('#noteAskMsg'));
+    ok('E155 滑鼠點了才跳出的框：游標那顆（取消）就是實心強調色，「確定刪除」不是（D201）', askAt(await askLook(win, 'noteAsk'), 'noteAskCancel'), JSON.stringify(await askLook(win, 'noteAsk')));
     await win.keyboard.press('Escape');
-    ok('E80 Esc：不刪', await waitFor(async () => !(await shown('#noteAsk'))) && fs.existsSync(dCo));
+    ok('E80 Esc：不刪',await waitFor(async () => !(await shown('#noteAsk'))) && fs.existsSync(dCo));
     await rowTool('d:公司', 2);
     await waitFor(() => shown('#noteAsk'));
     await win.click('#noteAskSave');
@@ -2187,6 +2198,16 @@ async function run(tmpRoot) {
     await win.keyboard.press('Delete');
     ok('E81 Delete：先問「把「b 11」丟到資源回收筒？」、游標在確定刪除', await waitFor(() => shown('#noteAsk'))
       && (await win.textContent('#noteAskMsg')) === '把「b 11」丟到資源回收筒？' && (await activeId()) === 'noteAskSave' && !(await shown('#noteAskDrop')));
+    {   // E155（D201）：顏色跟著游標走；←→ 換一顆、到頭接另一頭、跳過藏起來的「不存」；Tab／Shift+Tab 只在框裡繞
+      const steps = [];
+      steps.push(await askLook(win, 'noteAsk'));
+      for (const k of ['ArrowRight', 'ArrowRight', 'ArrowLeft', 'Tab', 'Tab', 'Shift+Tab']) { await win.keyboard.press(k); steps.push(await askLook(win, 'noteAsk')); }
+      const want = ['noteAskSave', 'noteAskCancel', 'noteAskSave', 'noteAskCancel', 'noteAskSave', 'noteAskCancel', 'noteAskSave'];
+      ok('E155 詢問框：游標那顆實心強調色；→ 跳過藏起來的「不存」到取消、再 → 接回「確定刪除」、← 接到取消；Tab、Shift+Tab 不跑出框',
+        steps.every((s, i) => askAt(s, want[i])) && await shown('#noteAsk'), JSON.stringify(steps));
+      const keys = await win.textContent('#statusKeys');
+      ok('E155 游標在詢問框：狀態列寫 ←→ 換按鈕、Enter 按藍色那顆、Esc 取消', keys === '←→ 換按鈕Enter 按藍色那顆Esc 取消', keys);
+    }
     await win.keyboard.press('Escape');
     ok('E81 Esc：不刪、游標回清單', await waitFor(async () => !(await shown('#noteAsk')) && await inTree()) && fs.existsSync(path.join(noteDir, 'b 11.txt')));
     await win.keyboard.press('Delete');
@@ -2733,6 +2754,12 @@ async function run(tmpRoot) {
     await askDel(doc);
     const msg = await win.textContent('#mdAskMsg'), f1 = await win.evaluate(() => document.activeElement.id);
     ok('E148 .md 右鍵「刪除」：先問「把「E148刪我.md」丟到資源回收筒？」、游標在「確定刪除」', msg === '把「E148刪我.md」丟到資源回收筒？' && f1 === 'mdAskDel', JSON.stringify([msg, f1]));
+    {   // E155（D201）：這張也是顏色跟著游標、→ 換到取消
+      const a = await askLook(win, 'mdAsk');
+      await win.keyboard.press('ArrowRight');
+      const b = await askLook(win, 'mdAsk');
+      ok('E155 文件檢視刪除的框：游標那顆實心強調色、→ 換到取消', askAt(a, 'mdAskDel') && askAt(b, 'mdAskCancel'), JSON.stringify([a, b]));
+    }
     await win.keyboard.press('Escape');
     ok('E148 Esc：框收起來、檔案還在、游標回那一行', await waitFor(async () => !(await shown('#mdAsk'))) && fs.existsSync(doc)
       && await win.evaluate(k => document.activeElement.closest('.nlRow')?.dataset.key === k, doc));
@@ -4432,6 +4459,12 @@ async function run(tmpRoot) {
     ok('E151 改名先問一次：寫幾筆幾天、游標在「改名」', await waitFor(async () => (await win.isVisible('#flagAsk'))
       && (await win.textContent('#flagAskMsg')) === '把分類「等客戶」改名成「等廠商」？2 筆（2 天）會一起改。' && (await win.evaluate(() => document.activeElement.id)) === 'flagAskOk'
       && (await win.textContent('#flagAskOk')) === '改名'), await win.textContent('#flagAskMsg'));
+    {   // E155（D201）：這張也是顏色跟著游標、← 接到取消（到頭接另一頭）
+      const a = await askLook(win, 'flagAsk');
+      await win.keyboard.press('ArrowLeft');
+      const b = await askLook(win, 'flagAsk');
+      ok('E155 標記分類的框：游標那顆實心強調色、← 接到取消', askAt(a, 'flagAskOk') && askAt(b, 'flagAskCancel'), JSON.stringify([a, b]));
+    }
     await win.keyboard.press('Escape');
     ok('E151 問的時候 Esc：不改、框留著', await waitFor(async () => !(await win.isVisible('#flagAsk'))) && (await win.isVisible('#results input.cat-rename')) && same151());
     await win.press('#results input.cat-rename', 'Enter');
@@ -4744,6 +4777,14 @@ async function run(tmpRoot) {
       await win.click(`#dayList button[data-date="${other}"]`);
       ok('E111 編輯中點別天：畫面上跳框問要不要放棄（不是原生的詢問視窗）、游標在「取消」',
         await waitFor(asking) && (await win.textContent('#editAskMsg')).includes('有卡片在編輯') && (await win.evaluate(() => document.activeElement.id)) === 'editAskCancel' && dialogs === 0);
+      {   // E155（D201）：這張也是顏色跟著游標、← 換到放棄、→ 回取消
+        const a = await askLook(win, 'editAsk');
+        await win.keyboard.press('ArrowLeft');
+        const b = await askLook(win, 'editAsk');
+        await win.keyboard.press('ArrowRight');
+        const c = await askLook(win, 'editAsk');
+        ok('E155 編輯中的框：游標那顆實心強調色、← 換到放棄、→ 回取消', askAt(a, 'editAskCancel') && askAt(b, 'editAskDrop') && askAt(c, 'editAskCancel'), JSON.stringify([a, b, c]));
+      }
       await win.click('#editAskCancel');
       await sleep(300);
       ok('E111 按取消：框收掉、留在原地、編輯框和打的字都還在', !(await asking()) && (await headTitle()).startsWith(cur) && await editing()

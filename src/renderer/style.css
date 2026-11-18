@@ -545,7 +545,9 @@ textarea {
 .noteAskSub { margin: 0 0 16px; color: var(--muted); font-size: 13px; }
 .noteAskBtns { display: flex; justify-content: flex-end; gap: 8px; }
 .noteAskBtns button { padding: 4px 16px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--text); font: inherit; cursor: pointer; }
-#noteAskSave, #mdAskDel, #flagAskOk { border-color: var(--accent); background: var(--accent-bg); color: var(--accent); }
+/* 游標在哪顆，哪顆就實心藍（見 開發筆記 D201）：Enter 按到的就是有顏色的那顆，不再固定強調「存／確定」。
+   用 :focus 不用 :focus-visible：滑鼠點開的框是程式放的游標，:focus-visible 不會亮，看不出 Enter 按哪顆 */
+.noteAskBtns button:focus { border-color: var(--accent); background: var(--accent); color: #fff; outline: none; }
 .note-rename { width: 180px; margin: 4px 4px 4px 8px; padding: 2px 6px; border: 1px solid var(--accent); border-radius: 3px; background: var(--input-bg); color: var(--text); font: inherit; font-size: 13px; }
 #noteAdd { flex: 0 0 auto; padding: 0 12px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 16px; cursor: pointer; }
 #noteAdd:hover { color: var(--text); }

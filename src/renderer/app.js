@@ -98,6 +98,18 @@ $('editAskDrop').addEventListener('click', () => editAskDone(true));
 $('editAskCancel').addEventListener('click', () => editAskDone(false));
 $('editAsk').addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); editAskDone(false); } });
 $('editAsk').addEventListener('mousedown', e => { if (e.target === $('editAsk')) editAskDone(false); });   // 點外面（灰的那層）
+/* 四個詢問框（這個、#noteAsk、#mdAsk、#flagAsk）共用的按鍵（見 開發筆記 D201）：←→ 換左右一顆，Tab／Shift+Tab 只在框裡的按鈕繞，到頭接另一頭。
+   Tab 不攔的話會跑到灰的那層底下，再按 Enter 就按到後面的東西。藏起來的鈕（刪除時的「不存」）跳過 */
+for (const id of ['editAsk', 'noteAsk', 'mdAsk', 'flagAsk']) $(id).addEventListener('keydown', e => {
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  const step = e.key === 'Tab' ? (e.shiftKey ? -1 : 1) : e.shiftKey ? 0 : e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+  if (!step) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const btns = [...$(id).querySelectorAll('.noteAskBtns button')].filter(b => !b.hidden);
+  const i = btns.indexOf(document.activeElement);
+  btns[(i + step + btns.length) % btns.length].focus();   // 框裡能放游標的只有按鈕，i 一定找得到
+});
 const cardAct = async fn => { if (await editGuard()) return act(fn, false); };
 
 /* Tab 鍵插入 Tab 字元，不跳到下一個欄位（Ctrl+Z 復原得了） */
@@ -4405,6 +4417,7 @@ const HINTS = [
   ['#tabSwitch', [['Tab', L('下一個')], ['Shift+Tab', L('上一個')], [L('放開 Ctrl'), L('換過去')], ['Esc', L('不換')]]],   // Ctrl+Tab 的清單（見 開發筆記 D160）
   ['#noteTree, #noteTree .nlName', [['F2', L('改名')], ['Delete', L('刪除')], [L('右鍵'), L('選單')], ['Ctrl+P', L('找記事')]]],
   ['.shot-name-in', [['Enter', L('留下來')], ['Esc', L('取消')]]],   // 截圖取名（見 開發筆記 D129）
+  ['.noteAskBtns button', [['←→', L('換按鈕')], ['Enter', L('按藍色那顆')], ['Esc', L('取消')]]],   // 詢問框（見 開發筆記 D201）
 ];
 // 游標不在上面那些輸入框時
 const HINT_DEFAULT = [['Ctrl+F', L('搜尋')], ['Alt+← / Alt+→', L('換日')], ['Alt+Home', L('今天')], ['Ctrl+Z', L('復原')]];
