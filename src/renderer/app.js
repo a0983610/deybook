@@ -615,10 +615,11 @@ function snipCatRow(c, fold) {
     snipFoldSet(c.name, !fold);
     act(async () => { await refreshSnips(); snipCatName(c.index)?.focus(); });   // 游標留在這行，接著按 Enter 再收／開
   });
-  name.title = fold ? L('點一下打開') : L('點一下收起來');
+  name.title = fold ? L('點一下打開；拖拉或 Alt+↑↓ 調順序') : L('點一下收起來；拖拉或 Alt+↑↓ 調順序');
   name.setAttribute('aria-expanded', String(!fold));
   name.append(el('span', 'snip-cat-arrow', fold ? '▸' : '▾'), el('span', 'snip-cat-text', c.name));
   if (fold) name.append(el('span', 'snip-cat-n', `(${snipSecN[c.index + 1]})`));
+  snipOrder.hookHead(row, name, c);   // 調順序（D200，reorder.js）：整行拖得動、連卡片整段搬；游標在名稱上 Alt+↑↓ 跟隔壁的分類換位置
   const add = button('add', '＋', () => act(async () => {   // 不翻：符號（滑過的提示在 title）
     if (snipFold.has(c.name)) {   // 收著的先打開，表單才看得到
       if (listBusyStop('snipList')) return;
@@ -650,6 +651,7 @@ function snipCatRow(c, fold) {
    Enter 存（錯了提示、框留著改）、Esc 取消，點別的地方也算 Enter（錯了提示、還原）；沒改、新的沒打字就是取消 */
 function snipCatEdit(row, c) {
   row.className = 'snip-cat editing';
+  row.draggable = false;   // 分類那行拖得動（D200），不然在輸入框裡用滑鼠選字會變成拖整行（同卡片的編輯表單，D125）
   const input = el('input', 'snip-cat-in');
   input.value = c ? c.name : '';
   input.placeholder = L('分類名稱　Enter 儲存、Esc 取消');
@@ -787,7 +789,8 @@ function snipEdit(box, s, to) {
 }
 /* 調順序（見 開發筆記 D125；共用的在 reorder.js，D183）：拖拉、Alt+↑↓ 存回 剪貼簿.md 的先後，Ctrl+Z 復原得了。
    有一張在編輯（含新增）時不給搬：搬完要重畫，打到一半的會被洗掉。「＋ 新增」的表單開在最後面（D126）。
-   分類（D195）：分類那行也算位置，拖過去、Alt+↑↓ 越過它就換到那個分類；「＋ 新增」放在沒分類那段的最後面（第一個分類那行前面） */
+   分類（D195）：分類那行也算位置，拖過去、Alt+↑↓ 越過它就換到那個分類；「＋ 新增」放在沒分類那段的最後面（第一個分類那行前面）。
+   分類那行自己也調得了順序（D200）：拖分類那行、名稱上 Alt+↑↓，連卡片整段搬；沒分類那段固定在最上面 */
 const BUSY_MOVE = L('先儲存或取消正在編輯的那張，再調順序');   // 剪貼簿、常用共用
 /* 放在 els[at] 前面會到哪（D195）：那是卡片就插在它前面；是分類那行、或放在最後面，就是接在上一段的最後面（上一段收著也是）。
    回 { cat, raw, at }（at 是那一段的第幾張，搬完以後），搬回原地回 null */
@@ -810,6 +813,7 @@ const snipOrder = makeReorder({
   edit: (box, to) => snipEdit(box, null, to),
   head: 'snip-cat', target: snipTarget,
   focus: to => $('snipList').querySelector(`:scope > .snip[data-cat="${to.cat}"][data-pos="${to.at}"] .snip-copy`)?.focus(),
+  heads: { save: (c, to) => api.moveSnipCat(c.index, c.raw, to), focus: to => snipCatName(to)?.focus() },   // 分類調順序（D200）：收著的照名稱記，搬了照樣收著
 });
 $('snipAdd').addEventListener('click', () => snipOrder.add($('snipList').querySelector(':scope > .snip-cat'), { cat: -1 }));
 
@@ -4382,7 +4386,7 @@ const HINTS = [
   ['.snip-copy', [['Enter', L('複製內文')], ['Alt+↑↓', L('調順序')], ['Ctrl+Z', L('復原')]]],   // Alt+↑↓ 見 D125
   ['.snip-title-in', [['Enter', L('換到內文')], ['Ctrl+Enter', L('儲存')]]],
   ['.snip-body-in', [['Tab', L('縮排')], ['Ctrl+Enter', L('儲存')]]],
-  ['.snip-cat-name', [['Enter', L('收起來／打開')]]],   // 分類（D195）
+  ['.snip-cat-name', [['Enter', L('收起來／打開')], ['Alt+↑↓', L('調順序')]]],   // 分類（D195）；Alt+↑↓ 見 D200
   ['.snip-cat-in', [['Enter', L('儲存')], ['Esc', L('取消')]]],
   // 常用（見 開發筆記 D134）
   ['.lp-open', [['Enter', L('開啟')], ['Alt+↑↓', L('調順序')], [L('右鍵'), L('選單')]]],

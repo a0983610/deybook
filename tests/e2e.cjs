@@ -1412,6 +1412,78 @@ async function run(tmpRoot) {
     ok('E150 Ctrl+Z：分類和卡片都回來、提示寫「剪貼簿刪除分類」', await waitFor(async () => readN(snipFile) === s1 && (await rows()).includes('#工作')
       && (await toast()).includes('已復原：剪貼簿刪除分類')), readN(snipFile));
 
+    // E154：分類調順序（見 開發筆記 D200）——分類名稱上 Alt+↑↓ 跟隔壁的分類換位置（連卡片、游標跟著；頂、底不動）、Ctrl+Z；
+    // 拖分類那行到別的分類上緣、拖到最下面（拖的時候畫線，最後面畫在清單最後一張下緣）；收著的搬了照樣收著；有一張在編輯時不給搬；改名時那行拖不動
+    {
+    const focusCat = () => win.evaluate(() => document.activeElement.closest('.snip-cat')?.querySelector('.snip-cat-text')?.textContent);
+    const marks = () => win.$$eval('#snipList > *', els => els.map(e => e.classList.contains('drop-before') ? 'before' : e.classList.contains('drop-after') ? 'after' : ''));
+    // 按著 from 拖到 to 的 y，看線、放開（同 E86：移到那裡再移 1px 才有 dragover，見 開發筆記 D125）
+    const dragRow = async (from, to, y) => {
+      const f = await from.boundingBox(), t = await to.boundingBox();
+      await win.mouse.move(f.x + 20, f.y + f.height / 2);
+      await win.mouse.down();
+      await win.mouse.move(t.x + 20, t.y + y(t), { steps: 5 });
+      await win.mouse.move(t.x + 21, t.y + y(t));
+      const m = await marks();
+      await win.mouse.up();
+      return m;
+    };
+    fs.writeFileSync(snipFile, A + '# 工作\n' + B + C + '# 其他\n' + '# 私人\n' + D);
+    await waitFor(async () => same(await rows(), ['A 沒分類', '#工作', 'B 工作一', 'C 工作二', '#其他', '#私人', 'D 私人']));
+    await clearToast();
+    await cat('私人').locator('.snip-cat-name').focus();
+    await win.keyboard.press('Alt+ArrowDown');
+    await win.keyboard.press('Alt+ArrowUp');
+    const S1 = A + '# 工作\n' + B + C + '# 私人\n' + D + '# 其他\n';
+    ok('E154 最後一個分類 Alt+↓ 不動（不報錯）；Alt+↑ 整個分類（連卡片）跟上一個換位置、游標跟著', await waitFor(async () => readN(snipFile) === S1
+      && same(await rows(), ['A 沒分類', '#工作', 'B 工作一', 'C 工作二', '#私人', 'D 私人', '#其他']) && (await focusCat()) === '私人')
+      && !(await toast()).includes('沒有那個位置'), JSON.stringify({ file: readN(snipFile), toast: await toast() }));
+    await win.keyboard.press('Alt+ArrowUp');
+    ok('E154 再 Alt+↑：變第一個分類，沒分類那段還在最上面', await waitFor(async () => readN(snipFile) === A + '# 私人\n' + D + '# 工作\n' + B + C + '# 其他\n'
+      && same(await rows(), ['A 沒分類', '#私人', 'D 私人', '#工作', 'B 工作一', 'C 工作二', '#其他']) && (await focusCat()) === '私人'), readN(snipFile));
+    await win.keyboard.press('Alt+ArrowUp');   // 第一個：不動
+    await win.keyboard.press('Control+Z');
+    ok('E154 第一個分類 Alt+↑ 不動；Ctrl+Z 復原上一次搬、提示寫「剪貼簿分類搬移」', await waitFor(async () => readN(snipFile) === S1
+      && (await toast()).includes('已復原：剪貼簿分類搬移')), JSON.stringify({ file: readN(snipFile), toast: await toast() }));
+    await waitFor(async () => same(await rows(), ['A 沒分類', '#工作', 'B 工作一', 'C 工作二', '#私人', 'D 私人', '#其他']));
+
+    const m1 = await dragRow(cat('其他'), card('B 工作一'), () => 4);   // 工作那段（分類那行到 C）的上半，不是工作那行自己
+    ok('E154 拖分類那行到別的分類那段的上半（它第一張卡片上）：線畫在那個分類那行上緣', same(m1, ['', 'before', '', '', '', '', '']), JSON.stringify(m1));
+    const S3 = A + '# 其他\n' + '# 工作\n' + B + C + '# 私人\n' + D;
+    ok('E154 放開：插在那個分類前面（空的分類也搬得動）', await waitFor(async () => readN(snipFile) === S3
+      && same(await rows(), ['A 沒分類', '#其他', '#工作', 'B 工作一', 'C 工作二', '#私人', 'D 私人'])), readN(snipFile));
+    const m2 = await dragRow(cat('工作'), card('D 私人'), t => t.height - 4);
+    ok('E154 拖到最下面：線畫在清單最後一張（別的分類的卡片）下緣', same(m2, ['', '', '', '', '', '', 'after']), JSON.stringify(m2));
+    ok('E154 拖到最下面：整段（連卡片）接在最後面', await waitFor(async () => readN(snipFile) === A + '# 其他\n' + '# 私人\n' + D + '# 工作\n' + B + C
+      && same(await rows(), ['A 沒分類', '#其他', '#私人', 'D 私人', '#工作', 'B 工作一', 'C 工作二'])), readN(snipFile));
+
+    await cat('工作').locator('.snip-cat-name').click();
+    await waitFor(async () => same(await rows(), ['A 沒分類', '#其他', '#私人', 'D 私人', '#工作 (2)']));
+    await cat('工作').locator('.snip-cat-name').focus();
+    await win.keyboard.press('Alt+ArrowUp');
+    const S5 = A + '# 其他\n' + '# 工作\n' + B + C + '# 私人\n' + D;
+    ok('E154 收著的分類 Alt+↑：卡片跟著搬、照樣收著、游標跟著', await waitFor(async () => readN(snipFile) === S5
+      && same(await rows(), ['A 沒分類', '#其他', '#工作 (2)', '#私人', 'D 私人']) && (await focusCat()) === '工作'), readN(snipFile));
+
+    await card('D 私人').hover();
+    await card('D 私人').locator('button.edit').click();
+    await waitFor(async () => (await editingN()) === 1);
+    await clearToast();
+    await cat('其他').locator('.snip-cat-name').focus();
+    await win.keyboard.press('Alt+ArrowDown');
+    ok('E154 有一張在編輯時分類 Alt+↓：不搬、提示、表單還在', await waitFor(async () => (await toast()).includes('先儲存或取消正在編輯的那張'))
+      && readN(snipFile) === S5 && (await editingN()) === 1, JSON.stringify({ file: readN(snipFile), toast: await toast() }));
+    await win.click('.snip.editing button.cancel');
+    await waitFor(async () => (await editingN()) === 0);
+    await cat('私人').hover();
+    await cat('私人').locator('button.edit').click();
+    ok('E154 分類改名時那行拖不動（在輸入框裡選字不會變成拖整行）', await waitFor(async () => (await win.$eval('#snipList .snip-cat.editing', e => e.draggable).catch(() => null)) === false));
+    await win.keyboard.press('Escape');
+    await waitFor(async () => (await editingN()) === 0);
+    await cat('工作').locator('.snip-cat-name').click();   // 打開，收起來的不留給後面
+    await waitFor(async () => (await rows()).includes('#工作'));
+    }
+
     fs.writeFileSync(snipFile, cur);
     await waitFor(async () => same(await rows(), ['舊的']));
     await win.click('#actJournal');

@@ -788,6 +788,7 @@ ipcMain.handle('snip:move', (_, i, raw, to) => snipWrite(LK('剪貼簿搬移'), 
 ipcMain.handle('snipCat:add', (_, name) => snipWrite(LK('剪貼簿新增分類'), t => snip.addSnipCat(t, name)));   // 分類（D195）
 ipcMain.handle('snipCat:rename', (_, i, raw, name) => snipWrite(LK('剪貼簿分類改名'), t => snip.renameSnipCat(t, i, raw, name)));
 ipcMain.handle('snipCat:delete', (_, i, raw) => snipWrite(LK('剪貼簿刪除分類'), t => snip.deleteSnipCat(t, i, raw)));
+ipcMain.handle('snipCat:move', (_, i, raw, to) => snipWrite(LK('剪貼簿分類搬移'), t => snip.moveSnipCat(t, i, raw, to)));   // 分類調順序（D200）
 /* 複製：Windows 的剪貼簿文字換行是 \r\n，主程序的 clipboard.writeText 不會幫忙轉（網頁那條路才會），自己轉；
    原本就是 \r\n 的不會變成 \r\r\n */
 ipcMain.handle('snip:copy', (_, text) => sys.copyText(process.platform === 'win32' ? String(text).replace(/\r?\n/g, '\r\n') : String(text)));

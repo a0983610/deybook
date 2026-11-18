@@ -408,6 +408,26 @@ async function run() {
     ok('SN7 分類那行對不上、沒有那個分類 → 丟 Conflict；分類最前面是沒標題那筆 → 報錯（刪了它的內文會接到別筆底下）',
       conflict(() => snip.renameSnipCat(ct, 0, '# 私人', 'x')) && conflict(() => snip.deleteSnipCat(ct, 2, '# 工作')) && conflict(() => snip.deleteSnipCat(ct, -1))
       && throws(() => snip.deleteSnipCat('# 工作\n\t孤兒\n', 0, '# 工作')));
+
+    // 分類調順序（見 開發筆記 D200）：整段（分類那行到最後一張）搬成第 to 個，段跟段中間的空行留在原地
+    const swapped = '簽名\n\t[{yyyy.MM.dd HH:mm} cm8]\n# 私人\n地址\n\t台北\n# 工作\n回信開頭\n\t您好，\n\nSQL\n\tselect 1\n';
+    check('SN8 分類調順序：最後一個搬到最前面（插在第一個分類那行前面）、第一個搬到最後面（接在最後一段後面）一樣；沒分類那段不動',
+      [snip.moveSnipCat(ct, 1, '# 私人', 0), snip.moveSnipCat(ct, 0, '# 工作', 1)], [swapped, swapped]);
+    check('SN8 讀回來：每張卡片照舊在原本的分類、分類的先後換了',
+      [snip.listSnips(swapped).map(s => [s.title, s.cat]), snip.listSnipCats(swapped).map(c => c.name)],
+      [[['簽名', -1], ['地址', 0], ['回信開頭', 1], ['SQL', 1]], ['私人', '工作']]);
+    const c3 = '# A\na\n\tx\n# B\n# C\nc\n\tz\n';
+    check('SN8 三個分類：搬到中間、最後一個搬到最前面、空的分類搬到最後面',
+      [snip.moveSnipCat(c3, 0, '# A', 1), snip.moveSnipCat(c3, 2, '# C', 0), snip.moveSnipCat(c3, 1, '# B', 2)],
+      ['# B\n# A\na\n\tx\n# C\nc\n\tz\n', '# C\nc\n\tz\n# A\na\n\tx\n# B\n', '# A\na\n\tx\n# C\nc\n\tz\n# B\n']);
+    check('SN8 分類最前面是沒標題那筆：跟著它的分類那行走（讀回來還在那個分類）',
+      snip.listSnips(snip.moveSnipCat('# 工作\n\t孤兒\nA\n\tx\n# 私人\nB\n\ty\n', 0, '# 工作', 1)).map(s => [s.title, s.body, s.cat]),
+      [['B', ['y'], 0], ['', ['孤兒'], 1], ['A', ['x'], 1]]);
+    check('SN8 段跟段中間的空行留在原地', snip.moveSnipCat('A\n\tx\n\n# 工作\nB\n\ty\n\n# 私人\nC\n\tz\n', 1, '# 私人', 0),
+      'A\n\tx\n\n# 私人\nC\n\tz\n# 工作\nB\n\ty\n\n');
+    ok('SN8 分類那行對不上、沒有那個分類 → 丟 Conflict；位置負的、超過、不是整數、沒給 → 報錯',
+      conflict(() => snip.moveSnipCat(ct, 0, '# 私人', 1)) && conflict(() => snip.moveSnipCat(ct, 2, '# 工作', 0))
+      && [-1, 2, 0.5, undefined].every(to => throws(() => snip.moveSnipCat(ct, 0, '# 工作', to))));
   }
 
   /* ---------- 記事本的名稱、讀檔（見 開發筆記 D102） ---------- */

@@ -39,6 +39,7 @@ contextBridge.exposeInMainWorld('daybook', {
   addSnipCat: name => ipcRenderer.invoke('snipCat:add', name),
   renameSnipCat: (i, raw, name) => ipcRenderer.invoke('snipCat:rename', i, raw, name),
   deleteSnipCat: (i, raw) => ipcRenderer.invoke('snipCat:delete', i, raw),
+  moveSnipCat: (i, raw, to) => ipcRenderer.invoke('snipCat:move', i, raw, to),   // 第 i 個分類整段搬成第 to 個（D200）
   copyText: text => ipcRenderer.invoke('snip:copy', text),   // 寫進剪貼簿
   // 記事本（見 開發筆記 D102）：一份一個檔。可以開資料夾（D116）：記事、資料夾都用 記事本\ 底下的相對路徑認
   // （/ 隔開，記事不帶 .txt，例：工作/週會）；listNotes 回 { files, dirs, times }（times：每份的 [修改時間, 建立時間]，D132），順序畫面自己排。取名、改名、搬回傳新的相對路徑。

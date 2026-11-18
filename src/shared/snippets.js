@@ -1,6 +1,6 @@
 /* ============================================================
    剪貼簿（見 開發筆記 D093；原本叫「暫存」，D096）：對 剪貼簿.md 的文字做加／改／刪／搬一筆（搬 D125），
-   加／改名／刪分類（D195），純函式、不碰檔案。
+   加／改名／刪分類（D195）、分類調順序（D200），純函式、不碰檔案。
    寫法照紀錄：沒縮排的行是標題，Tab 縮排的行是內文（點卡片複製的就是內文）；「# 名稱」那行是分類，底下到下一個分類的都屬於它，
    第一個分類前面的是沒分類的（D195）。
    跟紀錄不一樣的地方——內文要原封不動複製出去，所以不沿用 parser.js：
@@ -173,4 +173,16 @@ function deleteSnipCat(text, index, expected) {
   return insertLines(lines, endOf(parse(lines), -1), block);
 }
 
-module.exports = { listSnips, listSnipCats, formatSnip, addSnip, editSnip, deleteSnip, moveSnip, addSnipCat, renameSnipCat, deleteSnipCat };
+/* 分類調順序（見 開發筆記 D200）：第 index 個分類那一段（分類那行到最後一張）整段搬成第 to 個（搬完以後）。
+   只搬那段的行，段跟段中間的空行留在原地（同 D125 搬卡片）。插的位置一定是別的分類那行前面、或最後一段的最後面，
+   所以沒分類那段（第一個分類前面）不會動到，段最前面沒標題那筆（外面改的）也跟著它的分類那行走、不會接到別筆底下 */
+function moveSnipCat(text, index, expected, to) {
+  const { lines, all, c } = locateCat(text, index, expected);
+  const mine = all.snips.filter(s => s.cat === index);
+  const block = lines.splice(c.line, (mine.length ? mine[mine.length - 1].end : c.line) - c.line + 1);
+  const rest = parse(lines);
+  if (!Number.isInteger(to) || to < 0 || to > rest.cats.length) throw new Error(L('剪貼簿沒有那個位置，請再操作一次'));
+  return insertLines(lines, to < rest.cats.length ? rest.cats[to].line : endOf(rest, to - 1), block);
+}
+
+module.exports = { listSnips, listSnipCats, formatSnip, addSnip, editSnip, deleteSnip, moveSnip, addSnipCat, renameSnipCat, deleteSnipCat, moveSnipCat };
