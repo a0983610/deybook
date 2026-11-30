@@ -798,10 +798,27 @@ async function run(tmpRoot) {
     await win.click('#todoHead');
     const shownT = await sashShown();
     const c0 = await sizesOf();
+    // 待處理縮起來時已處理不照拉的高度（見 開發筆記 D202）：今天的已處理放不下，撐到輸入區最小；照拉的話待處理讓出來的會給輸入區
+    ok('E54 待處理縮起來：已處理不照拉的高度，放不下就撐到輸入區最小（140px）', c0.saved.done != null && c0.h[0] > s4.h[0] && near(c0.h[2], 140), `${s4.h} → ${c0.h}`);
+    // 內容少的那天：拉過的已處理比內容高（待處理展開時底下空著，上面「拉多大就多大」那條），待處理縮起來時跟著內容走、不留空白（D029）
+    await win.click('#dayList button[data-date="2026-09-11"]');
+    ok('E54 待處理縮起來、換到內容少的一天：已處理跟著內容走，底下不空', await waitFor(async () => (await headTitle()).startsWith('2026-09-11') && (await paneGaps())[0] < 40),
+      `底下的空白 ${(await paneGaps())[0]}px`);
+    await win.click(`#dayList button[data-date="${today}"]`);
+    await waitFor(async () => (await headTitle()).includes(today));
     await dragSash('#sashDone', 0, -40);
     const c1 = await sizesOf();
     ok('E54 待處理縮起來：它底下的線不出現；拉已處理的線，已處理和輸入區互相讓', same(shownT, [true, false]) && near(c1.h[0], c0.h[0] - 40) && near(c1.h[2], c0.h[2] + 40),
       `${JSON.stringify(shownT)} ${c0.h} → ${c1.h}`);
+    ok('E54 待處理縮起來時拉的另外記（doneSolo），展開時的那格（done）不動', near(c1.saved.doneSolo, c1.h[0]) && c1.saved.done === c0.saved.done, JSON.stringify(c1.saved));
+    await win.click('#todoHead');
+    ok('E54 待處理展開回來：已處理回到原本拉的高度', near((await sizesOf()).h[0], s4.h[0]), `${(await sizesOf()).h}（拉的 ${s4.h}）`);
+    await win.click('#todoHead');
+    ok('E54 再縮起來：已處理照縮起來時拉的高度', near((await sizesOf()).h[0], c1.h[0]), `${(await sizesOf()).h}（縮起來時拉的 ${c1.h}）`);
+    await dblSash('#sashDone');
+    const c2 = await sizesOf();
+    ok('E54 待處理縮起來時點兩下：只清掉縮起來時記的，已處理回到撐到輸入區最小', c2.saved.doneSolo == null && c2.saved.done === c0.saved.done && near(c2.h[0], c0.h[0]) && near(c2.h[2], 140),
+      JSON.stringify(c2));
     await win.click('#todoHead');
     await win.click('#doneHead');
     const shownD = await sashShown();

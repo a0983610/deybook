@@ -392,7 +392,7 @@ function paneHeads() {
     $(box).classList.toggle('collapsed', c);
     const n = st.counts[key];
     $(head).textContent = `${c ? '▸' : '▾'} ${name}` + (n == null ? '' : L('（{n}）', { n }));
-    $(head).title = c ? L('點一下展開') : L('點一下縮起來，讓輸入區大一點');
+    $(head).title = c ? L('點一下展開') : key === 'todo' ? L('點一下縮起來，空出來的先給已處理') : L('點一下縮起來，讓輸入區大一點');   // 待處理的見 開發筆記 D202
   }
 }
 function togglePane(key) {
@@ -408,7 +408,7 @@ $('todoHead').addEventListener('click', () => togglePane('todo'));
    像 VS Code 那樣拉：線兩邊的區塊互相讓，讓的那邊縮到最小還在拉，就接著縮再過去那塊；拉多大就多大（內容少會空、多就捲動）。
    點兩下回到預設：左欄 180px、高度跟著內容走（D029）、文字模式各一半。
    記在這台電腦：side、done、todo 是 px，text 是文字模式已處理佔兩塊的幾成；沒拉過（或點兩下還原）是 null。
-   輸入區不記，永遠是剩下的 */
+   doneSolo 是待處理縮起來時已處理的 px，跟 done 分開記（D202）。輸入區不記，永遠是剩下的 */
 const SIDE_MIN = 150, PANE_MIN = 60;
 const formMin = () => parseFloat(getComputedStyle($('newForm')).minHeight);   // 照 style.css 的 #newForm min-height：內容字變大會跟著變（D113）
 const sizes = (() => { try { return JSON.parse(localStorage.getItem('daybook.sizes')) || {}; } catch { return {}; } })();
@@ -427,6 +427,9 @@ function stack() {
   return s;
 }
 const boxOf = k => $(k === 'form' ? 'newForm' : `${k}Box`);
+/* 卡片模式那塊的高度記在 sizes 哪一格：待處理縮起來時已處理另外記，沒拉過就跟著內容走、放不下撐到輸入區最小；
+   待處理展開回來，已處理照原本拉的（見 開發筆記 D202） */
+const sizeKey = k => (k === 'done' && st.collapsed.todo ? 'doneSolo' : k);
 
 function applySizes() {
   const text = st.mode !== 'cards';
@@ -436,7 +439,7 @@ function applySizes() {
       if (text) { if (sizes.text != null) flex = `${Math.round((k === 'done' ? sizes.text : 1 - sizes.text) * 1000)} 1 0px`; }
       // 拉過的晚縮：跟著內容走的那塊縮的係數是 1000（style.css .pane），放不下時先縮它到 60px，還不夠才縮拉過的；全部都拉過就一起照比例縮。
       // 拉過的不能用小於 1 的係數（原本 0.001）：還能縮的那幾塊係數加起來小於 1 時，放不下的只縮掉那個比例，其餘撐出視窗（放大時就會，D074〈後續〉）
-      else if (sizes[k] != null) flex = `0 1 ${sizes[k]}px`;
+      else if (sizes[sizeKey(k)] != null) flex = `0 1 ${sizes[sizeKey(k)]}px`;
     }
     boxOf(k).style.flex = flex;
   }
@@ -3297,7 +3300,7 @@ const dragStack = after => () => {
   const h0 = s.map(k => boxOf(k).getBoundingClientRect().height);
   const min = s.map(k => k === 'form' ? formMin() : PANE_MIN);
   // 跟著內容走、但放不下在捲動的那塊，高度是分剩的：拉別的線也要照現在的高度定住，不然讓出來的會被它拿走、線不跟著游標
-  const full = s.map(k => k !== 'form' && sizes[k] == null && st.mode === 'cards'
+  const full = s.map(k => k !== 'form' && sizes[sizeKey(k)] == null && st.mode === 'cards'
     && (l => l.scrollHeight > l.clientHeight + 1)($(k === 'done' ? 'cards' : 'todoCards')));
   return d => {
     const h = h0.slice();
@@ -3308,7 +3311,7 @@ const dragStack = after => () => {
     let need = Math.abs(d);
     for (const k of give) { const t = Math.min(need, Math.max(0, h[k] - min[k])); h[k] -= t; need -= t; }
     h[grow] += Math.abs(d) - need;
-    if (st.mode === 'cards') s.forEach((k, j) => { if (k !== 'form' && (h[j] !== h0[j] || full[j])) sizes[k] = Math.round(h[j]); });
+    if (st.mode === 'cards') s.forEach((k, j) => { if (k !== 'form' && (h[j] !== h0[j] || full[j])) sizes[sizeKey(k)] = Math.round(h[j]); });
     else sizes.text = h[0] / (h[0] + h[1]);
     applySizes();
   };
@@ -3316,7 +3319,7 @@ const dragStack = after => () => {
 /* 點兩下：線上下那兩塊回到預設（輸入區本來就是剩下的） */
 const resetStack = after => () => {
   if (st.mode !== 'cards') sizes.text = null;
-  else { const s = stack(), i = s.indexOf(after); for (const k of s.slice(i, i + 2)) if (k !== 'form') sizes[k] = null; }
+  else { const s = stack(), i = s.indexOf(after); for (const k of s.slice(i, i + 2)) if (k !== 'form') sizes[sizeKey(k)] = null; }
   applySizes();
 };
 sash('sashDone', 'row', dragStack('done'), resetStack('done'));
