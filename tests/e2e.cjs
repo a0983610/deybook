@@ -3570,6 +3570,22 @@ async function run(tmpRoot) {
     const sw = () => win.evaluate(() => { const m = document.getElementById('tabSwitch');
       return m.hidden ? null : { items: [...m.children].map(c => c.firstChild.textContent), on: [...m.children].findIndex(c => c.classList.contains('on')), focus: document.activeElement === m,
         hints: [...m.children].map(c => c.querySelector('.noteDirHint')?.textContent ?? '') }; });   // hints：E143
+    /* E156（D204）：哪幾個頁籤上面有 2px 強調色的線（blue）、正在看的是第幾個（on）；正在看的底邊貼齊列的底邊、底色＝body（joined）；
+       列沒有 border、底線是 inset 陰影，沒選到的頁籤沒底色、看得到底線（line）。強調色照 askLook 量 */
+    const tabLook = box => win.evaluate(box => {
+      const p = document.body.appendChild(document.createElement('i'));
+      p.style.background = 'var(--accent)';
+      const acc = getComputedStyle(p).backgroundColor;
+      p.remove();
+      const strip = document.querySelector(box), bar = strip.parentElement, tabs = [...strip.querySelectorAll('.noteTab')], on = strip.querySelector('.noteTab.on');
+      const cs = getComputedStyle(bar), r = e => e.getBoundingClientRect();
+      return {
+        blue: tabs.map((t, i) => { const b = getComputedStyle(t, '::before'); return b.content !== 'none' && b.height === '2px' && b.top === '0px' && b.backgroundColor === acc ? i : -1; }).filter(i => i >= 0),
+        on: tabs.indexOf(on),
+        joined: !!on && Math.abs(r(on).bottom - r(bar).bottom) < 0.5 && getComputedStyle(on).backgroundColor === getComputedStyle(document.body).backgroundColor,
+        line: cs.borderBottomWidth === '0px' && cs.boxShadow.includes('inset') && tabs.filter(t => t !== on).every(t => getComputedStyle(t).backgroundColor === 'rgba(0, 0, 0, 0)'),
+      };
+    }, box);
     const ctrlTab = async (...keys) => { await win.keyboard.down('Control'); for (const k of keys) await win.keyboard.press(k); };   // 按住 Ctrl 按幾下，還沒放開
     const P = ['分頁1', '分頁2', '分頁3', '分頁4'], body = n => n + ' 的內容';
     await win.click('#actNote');
@@ -3655,6 +3671,10 @@ async function run(tmpRoot) {
       await waitFor(async () => (await names('#noteTabs')).length === n);
     }
     ok('E126 右鍵「關閉其他」關掉三個，Ctrl+Shift+T 三下：一個一個放回原本的位置', await waitFor(async () => same(await names('#noteTabs'), [P[3], P[1], P[2], P[0]])), JSON.stringify(await names('#noteTabs')));
+    // E156：正在看的頁籤標得出來（見 開發筆記 D204）
+    const t156 = await tabLook('#noteTabs');
+    ok('E156 記事本（四份開著）：只有正在看的那個上面一條 2px 強調色的線，它底下跟內容接起來（同底色、蓋過底線），沒選到的底下看得到底線',
+      t156.on >= 0 && same(t156.blue, [t156.on]) && t156.joined && t156.line, JSON.stringify(t156));
     // 文件檢視：同一套；游標在 .html 裡按的由網頁裡的監聽轉過來
     const dd = path.join(mdA, '分頁'), D = [path.join(dd, '甲.md'), path.join(dd, '乙.md'), path.join(dd, '丙.html')];
     fs.mkdirSync(dd);
@@ -3695,6 +3715,8 @@ async function run(tmpRoot) {
     ok('E143 游標在 .html 裡按 Ctrl+W：關完游標回內容（換到的乙.md，#mdView）', await waitFor(async () => (await focused()) === 'mdView'), await focused());
     await win.keyboard.press('Control+Shift+T');
     ok('E126 文件檢視 Ctrl+Shift+T：重開、放回原本的位置', await waitFor(async () => same(await mdKeys(), D) && (await mdCur()) === D[2]));
+    const m156 = await tabLook('#mdTabs');
+    ok('E156 文件檢視（三份開著）：一樣只有正在看的（丙.html）上面有線、跟內容接起來', m156.on === 2 && same(m156.blue, [2]) && m156.joined && m156.line, JSON.stringify(m156));
     await win.click(`${tabSel('#mdTabs', D[0])} .noteName`, { button: 'middle' });
     ok('E126 文件檢視中鍵點頁籤：關掉', await waitFor(async () => same(await mdKeys(), [D[1], D[2]])));
     const b3 = await win.locator(tabSel('#mdTabs', D[1])).boundingBox();

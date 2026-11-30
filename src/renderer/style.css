@@ -469,10 +469,13 @@ textarea {
 #shotBig { position: fixed; inset: var(--title-h) 0 0 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: rgba(0, 0, 0, 0.8); cursor: zoom-out; }
 #shotBigImg { max-width: 95%; max-height: calc(100% - 60px); object-fit: contain; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.5); }
 #shotBigName { color: #fff; font-size: 13px; }
-#noteBar, #mdBar { display: flex; align-items: stretch; min-height: 35px; border-bottom: 1px solid var(--line); background: var(--panel); }   /* 頁籤 34＋底線 1，沒有頁籤時也一樣高 */
+#noteBar, #mdBar { display: flex; align-items: stretch; min-height: 35px; box-shadow: inset 0 -1px 0 var(--line); background: var(--panel); }   /* 頁籤 34＋底線 1，沒有頁籤時也一樣高 */
 #noteTabs, #mdTabs { display: flex; min-width: 0; overflow-x: auto; }
-.noteTab { display: flex; flex: 0 0 auto; align-items: center; border-right: 1px solid var(--line); color: var(--muted); }
+.noteTab { position: relative; display: flex; flex: 0 0 auto; align-items: center; border-right: 1px solid var(--line); color: var(--muted); }
+/* 正在看的那個（D204）：照 VS Code Modern 的 tab.activeBorderTop 上面一條藍線；底線是列的 inset 陰影（不用 border），
+   正在看的頁籤底色蓋過去，跟下面的內容（body 的 --bg）接成一塊。線用 ::before：拖頁籤的 dropL／dropR 用 box-shadow，不打架 */
 .noteTab.on { background: var(--bg); color: var(--text); }
+.noteTab.on::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--accent); }
 .noteName { max-width: 240px; padding: 8px 4px 8px 12px; overflow: hidden; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; line-height: 18px; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
 .noteDel { position: relative; visibility: hidden; margin-right: 6px; padding: 0 5px; border: 0; border-radius: 3px; background: none; color: inherit; font: inherit; cursor: pointer; }
 .noteTab.on .noteDel, .noteTab:hover .noteDel, .noteDel:focus-visible { visibility: visible; }
