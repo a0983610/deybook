@@ -392,14 +392,28 @@ function paneHeads() {
     $(box).classList.toggle('collapsed', c);
     const n = st.counts[key];
     $(head).textContent = `${c ? '▸' : '▾'} ${name}` + (n == null ? '' : L('（{n}）', { n }));
-    $(head).title = c ? L('點一下展開') : key === 'todo' ? L('點一下縮起來，空出來的先給已處理') : L('點一下縮起來，讓輸入區大一點');   // 待處理的見 開發筆記 D202
+    $(head).title = c ? L('點一下展開') : key === 'todo' ? L('點一下縮起來，空間讓給已處理') : L('點一下縮起來，讓輸入區大一點');   // 待處理的見 開發筆記 D203
   }
 }
+const saveCollapsed = () => { try { localStorage.setItem('daybook.collapsed', JSON.stringify(st.collapsed)); } catch { /* 記不住就算了 */ } };
+/* 待處理縮起來、展開，輸入區的高度都不變（見 開發筆記 D203）：縮起來那一刻量輸入區記在 st.collapsed.form，縮起來時輸入區照它、已處理拿剩下的（就是待處理讓出來的）；
+   展開時已處理拉過的話，改已處理的高度讓輸入區維持原本的（待處理從已處理拿回空間）。已處理縮著時沒有可以讓的，不記、照舊 */
 function togglePane(key) {
+  const keep = key === 'todo' && !$('newForm').hidden && !st.collapsed.done;   // 卡片模式的某一天、已處理展開著
+  const f0 = keep ? $('newForm').getBoundingClientRect().height : 0;
   st.collapsed[key] = !st.collapsed[key];
-  try { localStorage.setItem('daybook.collapsed', JSON.stringify(st.collapsed)); } catch { /* 記不住就算了 */ }
+  if (key === 'todo') st.collapsed.form = keep && st.collapsed.todo ? Math.round(f0) : null;
+  saveCollapsed();
   paneHeads();
   applySizes();
+  if (keep && !st.collapsed.todo && sizes.done != null) {
+    const f1 = $('newForm').getBoundingClientRect().height;
+    if (Math.abs(f1 - f0) > 1) {
+      sizes.done = Math.max(PANE_MIN, Math.round($('doneBox').getBoundingClientRect().height + f1 - f0));
+      saveSizes();
+      applySizes();
+    }
+  }
 }
 $('doneHead').addEventListener('click', () => togglePane('done'));
 $('todoHead').addEventListener('click', () => togglePane('todo'));
@@ -408,7 +422,7 @@ $('todoHead').addEventListener('click', () => togglePane('todo'));
    像 VS Code 那樣拉：線兩邊的區塊互相讓，讓的那邊縮到最小還在拉，就接著縮再過去那塊；拉多大就多大（內容少會空、多就捲動）。
    點兩下回到預設：左欄 180px、高度跟著內容走（D029）、文字模式各一半。
    記在這台電腦：side、done、todo 是 px，text 是文字模式已處理佔兩塊的幾成；沒拉過（或點兩下還原）是 null。
-   doneSolo 是待處理縮起來時已處理的 px，跟 done 分開記（D202）。輸入區不記，永遠是剩下的 */
+   輸入區不記，永遠是剩下的；只有待處理縮起來時照 st.collapsed.form（D203） */
 const SIDE_MIN = 150, PANE_MIN = 60;
 const formMin = () => parseFloat(getComputedStyle($('newForm')).minHeight);   // 照 style.css 的 #newForm min-height：內容字變大會跟著變（D113）
 const sizes = (() => { try { return JSON.parse(localStorage.getItem('daybook.sizes')) || {}; } catch { return {}; } })();
@@ -427,22 +441,32 @@ function stack() {
   return s;
 }
 const boxOf = k => $(k === 'form' ? 'newForm' : `${k}Box`);
-/* 卡片模式那塊的高度記在 sizes 哪一格：待處理縮起來時已處理另外記，沒拉過就跟著內容走、放不下撐到輸入區最小；
-   待處理展開回來，已處理照原本拉的（見 開發筆記 D202） */
-const sizeKey = k => (k === 'done' && st.collapsed.todo ? 'doneSolo' : k);
+/* 待處理縮起來、已處理展開著（卡片模式）：輸入區照 st.collapsed.form，已處理拿剩下的（見 開發筆記 D203） */
+const soloForm = () => st.mode === 'cards' && st.collapsed.todo && !st.collapsed.done;
+/* 待處理展開的話輸入區會有多高：暫時展開量一次再收回去（同一個事件裡做完、還沒畫到畫面上，不會閃） */
+function formIfTodoOpen() {
+  st.collapsed.todo = false; paneHeads(); applySizes();
+  const f = Math.round($('newForm').getBoundingClientRect().height);
+  st.collapsed.todo = true; paneHeads();
+  return f;
+}
 
 function applySizes() {
   const text = st.mode !== 'cards';
+  const form = soloForm() ? st.collapsed.form : null;   // 舊的設定沒有這格、已處理縮著時縮的待處理：照舊（輸入區是剩下的）
   for (const k of ['done', 'todo']) {
     let flex = '';   // 沒拉過：照 style.css（卡片模式跟著內容走、文字模式各一半）
     if (!st.collapsed[k]) {
       if (text) { if (sizes.text != null) flex = `${Math.round((k === 'done' ? sizes.text : 1 - sizes.text) * 1000)} 1 0px`; }
+      else if (form != null) flex = '1 1 0px';   // 這裡一定是已處理（待處理縮著）：拿輸入區以外剩下的
       // 拉過的晚縮：跟著內容走的那塊縮的係數是 1000（style.css .pane），放不下時先縮它到 60px，還不夠才縮拉過的；全部都拉過就一起照比例縮。
       // 拉過的不能用小於 1 的係數（原本 0.001）：還能縮的那幾塊係數加起來小於 1 時，放不下的只縮掉那個比例，其餘撐出視窗（放大時就會，D074〈後續〉）
-      else if (sizes[sizeKey(k)] != null) flex = `0 1 ${sizes[sizeKey(k)]}px`;
+      else if (sizes[k] != null) flex = `0 1 ${sizes[k]}px`;
     }
     boxOf(k).style.flex = flex;
   }
+  // 視窗太矮放不下時輸入區照樣縮（最小照 style.css 的 min-height），已處理最少 60px
+  $('newForm').style.flex = form != null ? `0 1 ${form}px` : '';
   // 線在那塊和底下那塊中間；底下沒有分得到高度的（文字模式待處理縮起來、待處理是最後一塊）就不出現
   const s = stack(), day = st.view === 'day';
   $('sashDone').hidden = !(day && s[0] === 'done' && s.length > 1);
@@ -3297,10 +3321,12 @@ $('actSettings').addEventListener('click', () => (settingsMenu.on ? settingsMenu
 /* after 那塊和它底下那塊中間的線。往下拉：after 變大，底下的由近到遠讓（各自縮到最小為止）；往上拉反過來 */
 const dragStack = after => () => {
   const s = stack(), i = s.indexOf(after);
+  // 待處理縮起來時拉的是已處理｜輸入區：記輸入區的高度；已處理記成拉過的，展開時才會讓待處理從它拿回空間、輸入區不變（D203）
+  const solo = soloForm();
   const h0 = s.map(k => boxOf(k).getBoundingClientRect().height);
   const min = s.map(k => k === 'form' ? formMin() : PANE_MIN);
   // 跟著內容走、但放不下在捲動的那塊，高度是分剩的：拉別的線也要照現在的高度定住，不然讓出來的會被它拿走、線不跟著游標
-  const full = s.map(k => k !== 'form' && sizes[sizeKey(k)] == null && st.mode === 'cards'
+  const full = s.map(k => k !== 'form' && sizes[k] == null && st.mode === 'cards'
     && (l => l.scrollHeight > l.clientHeight + 1)($(k === 'done' ? 'cards' : 'todoCards')));
   return d => {
     const h = h0.slice();
@@ -3311,15 +3337,18 @@ const dragStack = after => () => {
     let need = Math.abs(d);
     for (const k of give) { const t = Math.min(need, Math.max(0, h[k] - min[k])); h[k] -= t; need -= t; }
     h[grow] += Math.abs(d) - need;
-    if (st.mode === 'cards') s.forEach((k, j) => { if (k !== 'form' && (h[j] !== h0[j] || full[j])) sizes[sizeKey(k)] = Math.round(h[j]); });
+    if (solo) { sizes.done = Math.round(h[0]); st.collapsed.form = Math.round(h[1]); saveCollapsed(); }
+    else if (st.mode === 'cards') s.forEach((k, j) => { if (k !== 'form' && (h[j] !== h0[j] || full[j])) sizes[k] = Math.round(h[j]); });
     else sizes.text = h[0] / (h[0] + h[1]);
     applySizes();
   };
 };
-/* 點兩下：線上下那兩塊回到預設（輸入區本來就是剩下的） */
+/* 點兩下：線上下那兩塊回到預設（輸入區本來就是剩下的）。
+   待處理縮起來時：已處理回到沒拉過，輸入區回到「待處理展開、已處理沒拉過」時的高度（D203） */
 const resetStack = after => () => {
   if (st.mode !== 'cards') sizes.text = null;
-  else { const s = stack(), i = s.indexOf(after); for (const k of s.slice(i, i + 2)) if (k !== 'form') sizes[sizeKey(k)] = null; }
+  else if (soloForm()) { sizes.done = null; st.collapsed.form = formIfTodoOpen(); saveCollapsed(); }
+  else { const s = stack(), i = s.indexOf(after); for (const k of s.slice(i, i + 2)) if (k !== 'form') sizes[k] = null; }
   applySizes();
 };
 sash('sashDone', 'row', dragStack('done'), resetStack('done'));

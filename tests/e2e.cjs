@@ -749,6 +749,7 @@ async function run(tmpRoot) {
       w: Math.round(document.getElementById('days').getBoundingClientRect().width),
       h: ['doneBox', 'todoBox', 'newForm'].map(id => Math.round(document.getElementById(id).getBoundingClientRect().height)),
       saved: JSON.parse(localStorage.getItem('daybook.sizes') || '{}'),
+      col: JSON.parse(localStorage.getItem('daybook.collapsed') || '{}'),   // form：待處理縮起來時輸入區的高度（D203）
     }));
     const near = (a, b, tol = 2) => Math.abs(a - b) <= tol;
     const sashAt = sel => win.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, sel);
@@ -795,31 +796,40 @@ async function run(tmpRoot) {
     await win.waitForSelector('#dayList button');
     ok('E54 重新載入：左欄寬度、各塊高度都照上次', await waitFor(async () => { const s = await sizesOf(); return near(s.w, s4.w) && s.h.every((v, j) => near(v, s4.h[j])); }),
       `${JSON.stringify(await sizesOf())}（上次 ${s4.w}、${s4.h}）`);
+    // 待處理縮起來、展開，輸入區的高度都不變（見 開發筆記 D203）。先把待處理｜輸入區往上拉 100（待處理已經最小，接著縮已處理），
+    // 讓輸入區比最小（140px）高，才分得出「輸入區不變」和「已處理撐到輸入區最小」
+    await dragSash('#sashTodo', 0, -100);
+    const e0 = await sizesOf();
+    ok('E54 前提：輸入區比最小高', e0.h[2] > 200, JSON.stringify(e0.h));
     await win.click('#todoHead');
     const shownT = await sashShown();
     const c0 = await sizesOf();
-    // 待處理縮起來時已處理不照拉的高度（見 開發筆記 D202）：今天的已處理放不下，撐到輸入區最小；照拉的話待處理讓出來的會給輸入區
-    ok('E54 待處理縮起來：已處理不照拉的高度，放不下就撐到輸入區最小（140px）', c0.saved.done != null && c0.h[0] > s4.h[0] && near(c0.h[2], 140), `${s4.h} → ${c0.h}`);
-    // 內容少的那天：拉過的已處理比內容高（待處理展開時底下空著，上面「拉多大就多大」那條），待處理縮起來時跟著內容走、不留空白（D029）
+    ok('E54 待處理縮起來：輸入區高度不變、記下來，待處理讓出來的給已處理', near(c0.h[2], e0.h[2]) && near(c0.h[0] + c0.h[1], e0.h[0] + e0.h[1]) && near(c0.col.form, e0.h[2]),
+      `${e0.h} → ${c0.h} ${JSON.stringify(c0.col)}`);
     await win.click('#dayList button[data-date="2026-09-11"]');
-    ok('E54 待處理縮起來、換到內容少的一天：已處理跟著內容走，底下不空', await waitFor(async () => (await headTitle()).startsWith('2026-09-11') && (await paneGaps())[0] < 40),
-      `底下的空白 ${(await paneGaps())[0]}px`);
+    ok('E54 待處理縮起來、換到內容少的一天：輸入區照樣不變', await waitFor(async () => (await headTitle()).startsWith('2026-09-11') && near((await sizesOf()).h[2], e0.h[2])),
+      `${(await sizesOf()).h}（輸入區應為 ${e0.h[2]}）`);
     await win.click(`#dayList button[data-date="${today}"]`);
     await waitFor(async () => (await headTitle()).includes(today));
     await dragSash('#sashDone', 0, -40);
     const c1 = await sizesOf();
-    ok('E54 待處理縮起來：它底下的線不出現；拉已處理的線，已處理和輸入區互相讓', same(shownT, [true, false]) && near(c1.h[0], c0.h[0] - 40) && near(c1.h[2], c0.h[2] + 40),
-      `${JSON.stringify(shownT)} ${c0.h} → ${c1.h}`);
-    ok('E54 待處理縮起來時拉的另外記（doneSolo），展開時的那格（done）不動', near(c1.saved.doneSolo, c1.h[0]) && c1.saved.done === c0.saved.done, JSON.stringify(c1.saved));
+    ok('E54 待處理縮起來：它底下的線不出現；拉已處理的線，已處理和輸入區互相讓、記下輸入區的高度', same(shownT, [true, false]) && near(c1.h[0], c0.h[0] - 40) && near(c1.h[2], c0.h[2] + 40)
+      && near(c1.col.form, c1.h[2]), `${JSON.stringify(shownT)} ${c0.h} → ${c1.h} ${JSON.stringify(c1.col)}`);
     await win.click('#todoHead');
-    ok('E54 待處理展開回來：已處理回到原本拉的高度', near((await sizesOf()).h[0], s4.h[0]), `${(await sizesOf()).h}（拉的 ${s4.h}）`);
-    await win.click('#todoHead');
-    ok('E54 再縮起來：已處理照縮起來時拉的高度', near((await sizesOf()).h[0], c1.h[0]), `${(await sizesOf()).h}（縮起來時拉的 ${c1.h}）`);
-    await dblSash('#sashDone');
     const c2 = await sizesOf();
-    ok('E54 待處理縮起來時點兩下：只清掉縮起來時記的，已處理回到撐到輸入區最小', c2.saved.doneSolo == null && c2.saved.done === c0.saved.done && near(c2.h[0], c0.h[0]) && near(c2.h[2], 140),
-      JSON.stringify(c2));
+    ok('E54 待處理展開：輸入區還是縮起來時拉的高度，待處理回到原本的、從已處理拿回空間', near(c2.h[2], c1.h[2]) && near(c2.h[1], e0.h[1]) && near(c2.h[0] + c2.h[1], c1.h[0] + c1.h[1]),
+      `${c1.h} → ${c2.h}`);
     await win.click('#todoHead');
+    await win.reload();
+    await win.waitForSelector('#dayList button');
+    ok('E54 再縮起來、重新載入：輸入區照樣不變', await waitFor(async () => { const s = await sizesOf(); return near(s.h[2], c1.h[2]) && near(s.h[0], c1.h[0]); }),
+      `${(await sizesOf()).h}（縮起來時 ${c1.h}）`);
+    await dblSash('#sashDone');
+    const c3 = await sizesOf();
+    await win.click('#todoHead');
+    const c4 = await sizesOf();
+    ok('E54 待處理縮起來時點兩下：已處理回到沒拉過，輸入區是待處理展開時會有的高度（展開後一樣高）', c3.saved.done == null && near(c3.col.form, c3.h[2]) && near(c3.h[2], c4.h[2]),
+      `${c3.h} → 展開 ${c4.h} ${JSON.stringify(c3.col)}`);
     await win.click('#doneHead');
     const shownD = await sashShown();
     await win.click('#doneHead');
