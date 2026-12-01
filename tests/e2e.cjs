@@ -6960,7 +6960,8 @@ async function run(tmpRoot) {
     code = 2;
   } finally {
     // Electron 剛結束時子程序可能還鎖著檔，重試幾次；真的刪不掉就印出來，不讓測試因為清理掛掉
-    for (const d of [tmpRoot, devProfile(path.join(tmpRoot, 'data'))]) {
+    // 用 --data-dir 開過的每個資料夾各有一份開發設定檔：主要那個（data）、E131 另外開的第二個（dataH2）
+    for (const d of [tmpRoot, devProfile(path.join(tmpRoot, 'data')), devProfile(path.join(tmpRoot, 'dataH2'))]) {
       try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch (e) { console.log('清不掉暫存資料夾：' + d + '（' + e.code + '）'); }
     }
   }

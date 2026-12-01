@@ -44,7 +44,8 @@ Playwright 不另外裝：沿用 block-builders `tools/e2e-3d.cjs` 裡 `loadPlay
 
 1. 每輪開始：把 `tests/fixtures/data/` 複製到系統暫存區底下新開的資料夾。
 2. 用 `--data-dir <那個暫存資料夾>` 啟動 app。
-3. 每輪結束：刪掉暫存資料夾，也刪掉這一輪的 `%TEMP%\daybook-dev-profile-<雜湊>`（跟 app 同一個算法算路徑）。
+3. 每輪結束：刪掉暫存資料夾，也刪掉這一輪用 `--data-dir` 開過的每個 `%TEMP%\daybook-dev-profile-<雜湊>`（跟 app 同一個算法算路徑；
+   主要那個、E131 另外開的 `dataH2`）。加新的 `--data-dir` 資料夾要一起加進收尾清單。
 4. 有 `--data-dir` 時 app 完全不讀寫設定檔，Chromium 的使用者資料也改放 `%TEMP%\daybook-dev-profile-<資料資料夾路徑的雜湊>`，
    開著試用版時跑 e2e 也互不干擾
    （開發筆記 D016〈後續〉），所以測試不會動到 `%APPDATA%\daybook`。
