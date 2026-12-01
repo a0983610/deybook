@@ -3004,12 +3004,12 @@ async function run(tmpRoot) {
     const opened = () => (fs.existsSync(openLog) ? fs.readFileSync(openLog, 'utf8').trim().split('\n') : []);
     const page121 = (title, apples, link) => `<!doctype html><meta charset="utf-8"><h1>${title}</h1><p id="rnd"></p><p><a id="out" href="${link}">外面</a></p>`
       + Array.from({ length: apples }, () => '<p>蘋果</p>').join('') + Array.from({ length: 120 }, (_, i) => `<p>墊高 ${i + 1}</p>`).join('')
-      + '<script>document.getElementById("rnd").textContent = String(Math.random());</script>';
+      + '<script>document.getElementById("rnd").textContent = String(Math.random()); addEventListener("resize", () => { window.rz = (window.rz || 0) + 1; });</script>';   // rz：D205 換走時大小不變
     fs.writeFileSync(k1, page121('第一份', 3, 'https://example.com/k1'));
     fs.writeFileSync(k2, page121('第二份', 5, 'https://example.com/k2'));
     ns.forEach((f, i) => fs.writeFileSync(f, page121(`n${i + 1}`, 1, 'https://example.com/n')));
     const fr = async () => (await win.$('#docFrame'))?.contentFrame() ?? null;
-    const cur121 = async () => { const f = await fr(); return f ? await f.evaluate(() => ({ h1: document.querySelector('h1')?.textContent, rnd: document.getElementById('rnd')?.textContent, y: scrollY })).catch(() => null) : null; };
+    const cur121 = async () => { const f = await fr(); return f ? await f.evaluate(() => ({ h1: document.querySelector('h1')?.textContent, rnd: document.getElementById('rnd')?.textContent, y: scrollY, rz: window.rz || 0 })).catch(() => null) : null; };
     const frames121 = () => win.$$eval('#mdWrap iframe', fs => fs.map(f => ({ key: f.dataset.key, cur: f.id === 'docFrame', wait: f.classList.contains('wait'), vis: getComputedStyle(f).visibility })));
     const hooked = () => waitFor(async () => { const f = await fr(); return !!f && await f.evaluate(() => !!window.__daybookHooks).catch(() => false); });
     const showDoc = async (p, how, title) => {   // 點兩下清單／點頁籤，等那份換上來
@@ -3032,6 +3032,20 @@ async function run(tmpRoot) {
     const b = await cur121();
     ok('E121 換回來：馬上換上（不用等畫好）、不重新載入（網頁裡的亂數一樣）、捲到哪照舊',
       !!back && !back.wait && back.vis === 'visible' && !!b && b.rnd === a.rnd && b.y === 800 && a.y === 800 && !(await win.isVisible('#mdView')), JSON.stringify([back, a, b]));
+    // D205：換到日記、記事本再回來，捲到哪照舊、不重新載入（原本整塊 display:none，回來是 0）、網頁沒收到 resize（藏著時大小不變）；
+    // 換走時看不到、點畫面中間點到的不是文件檢視
+    const away205 = [];
+    for (const [tab, there] of [['#actJournal', '#q'], ['#actNote', '#notePane']]) {
+      await win.click(tab);
+      await waitFor(() => win.isVisible(there));
+      const hit = await win.evaluate(() => !document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('#mdPane'));
+      const seen = await win.isVisible('#docFrame');
+      await win.click('#actMd');
+      await waitFor(async () => { const f = (await frames121()).find(x => x.cur), c = await cur121(); return !!f && f.key === k1 && f.vis === 'visible' && !!c && c.h1 === '第一份'; });
+      away205.push({ tab, hit, seen, ...(await cur121()) });
+    }
+    ok('E121 換到日記、記事本再回來：捲到哪照舊、不重新載入、大小沒變；換走時看不到、點不到',
+      away205.every(x => x.hit && !x.seen && x.y === 800 && x.rnd === a.rnd && x.rz === b.rz), JSON.stringify([b.rz, away205]));
     await showDoc(k2, 'row', '第二份');
     const hitKey = () => win.evaluate(() => { const r = document.getElementById('mdWrap').getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.dataset.key; });
     const both = await frames121();

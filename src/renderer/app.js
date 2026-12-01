@@ -1156,6 +1156,13 @@ function setMdMode(on) {
   statusHints();   // 狀態列換成 MD 檢視的／日記的
   if (on) return act(async () => { await refreshMd(); $('mdView').focus(); });
 }
+/* 文件檢視換走時固定在原本的位置、大小藏著（D205，style.css 那條）：開著的時候量好放在 --md-x／y／w／h。
+   大小變了才會來（拉左欄、改視窗大小、縮放）；換走後才改視窗大小的，回來時照新的大小排一次 */
+new ResizeObserver(() => {
+  if (!mdMode()) return;
+  const p = $('mdPane'), r = p.getBoundingClientRect();
+  for (const [k, v] of [['x', r.left], ['y', r.top], ['w', r.width], ['h', r.height]]) p.style.setProperty('--md-' + k, v + 'px');
+}).observe($('mdPane'));
 async function refreshNotes() {
   if (!notePad.loaded) {   // 第一次打開記事本：讀回上次沒存的（D105）、開著哪幾份（D116）
     const b = await api.readNoteBackup(st.info.dataDir);

@@ -145,7 +145,11 @@ body {
 :root[data-view] body { grid-template-columns: 48px 1fr; }
 :root[data-view] :is(#days, #center) { display: none; }
 :root:not([data-view="note"]) #notePane { display: none; }
-:root:not([data-view="md"]) #mdPane { display: none; }
+/* 文件檢視換走時不 display:none（D205）：.html 的網頁捲到哪才留得住（display:none 再顯示會回到最上面，D155 量過）。
+   改成固定在原本的位置、大小（--md-x／y／w／h，app.js 在文件檢視開著時量），整塊藏起來（藏起來的也點不到）；
+   裡面有寫 visibility: visible 的（.docFrame.on、頁籤的 ×），所以裡面的每個也寫 */
+:root:not([data-view="md"]) #mdPane { position: fixed; left: var(--md-x); top: var(--md-y); width: var(--md-w); height: var(--md-h); }
+:root:not([data-view="md"]) #mdPane, :root:not([data-view="md"]) #mdPane * { visibility: hidden; }
 /* 記事本、MD 檢視時左欄開著（D110、D112、D116，跟日記共用 data-side、data-side-view）：接在左欄右邊。
    左欄放日記本的那格換成記事清單／MD 檢視的清單（日記本的東西藏起來）；放剪貼簿、常用就是它，上面「左欄放剪貼簿、常用」那幾條已經做了 */
 :root[data-view]:not([data-side="off"]) body { grid-template-columns: 48px min(var(--side-w, 180px), 50vw) 1fr; }
