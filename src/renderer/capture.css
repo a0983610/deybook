@@ -17,3 +17,9 @@ body { font: 13px "Microsoft JhengHei UI", "Microsoft JhengHei", sans-serif; }
 #tools button.primary { background: #2f6fd6; color: #fff; }
 #tools button.primary:hover { background: #255bb0; }
 #tools .sep { width: 1px; margin: 2px 4px; background: #d9d7d0; }
+/* 文字（D207）：大／中／小選了「文字」才出現；打字的框字透明、看到的是 #ink 畫的（紅字白邊），框只畫虛線標出在哪 */
+#tSizes { display: flex; gap: 2px; padding-left: 2px; border-left: 1px solid #d9d7d0; }
+#tools #tSizes button { padding: 4px 7px; }
+#textIn { position: absolute; margin: 0; padding: 0; border: 0; outline: 1px dashed #2f8fff; outline-offset: 2px; background: transparent;
+  color: transparent; caret-color: #e53935; resize: none; overflow: hidden; white-space: pre; cursor: text; user-select: text; }
+#textIn::selection { background: rgba(47, 143, 255, 0.35); }

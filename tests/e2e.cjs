@@ -6269,6 +6269,70 @@ async function run(tmpRoot) {
     await cap.click('#tLine');
     await drag(205, 100, 245, 100);   // 直線（D130）：藍色那塊上一條橫的
     ok('E90 直線：多畫一條', (await cap.evaluate(() => shapes.map(s => s.type).join())) === 'rect,arrow,line');
+
+    // E158：文字（D207）——接在直線後面、存 639 之前：選「文字」出現大／中／小；框裡點一下打字（英文、Shift+Enter、中文），打字中按「小」；
+    // Enter 放好（不存）；空的點框外放掉（不重新框、不算一步）；點字改、Esc 換回（截圖不取消）；換成框、拖字是搬，Ctrl+Z 搬回；清空 Enter 刪掉、Ctrl+Z 回來
+    const types = () => cap.evaluate(() => shapes.map(s => s.type).join());
+    const sizesNow = () => cap.evaluate(() => [document.getElementById('tSizes').hidden, textSize,
+      ...['tSizeS', 'tSizeM', 'tSizeL'].filter(id => document.getElementById(id).classList.contains('on'))].join());
+    const typingNow = () => cap.evaluate(() => ({ state, focused: document.activeElement === document.getElementById('textIn'), shown: !document.getElementById('textIn').hidden,
+      text: typing && typing.s.text, size: typing && typing.s.size }));
+    const textNow = () => cap.evaluate(() => { const s = shapes.find(x => x.type === 'text'); return s && { x: s.x, y: s.y, size: s.size, text: s.text }; });
+    const textMid = () => cap.evaluate(() => { const s = shapes.find(x => x.type === 'text'), b = textBox(s); return [sel.x + s.x + b.w / 2, sel.y + s.y + b.h / 2]; });
+    ok('E158 不是「文字」（直線）時沒有大／中／小', (await sizesNow()).startsWith('true,'), await sizesNow());
+    await cap.click('#tText');
+    ok('E158 選「文字」：出現大／中／小，沒用過是中', (await sizesNow()) === 'false,m,tSizeM', await sizesNow());
+    await cap.mouse.click(60, 150);   // 框裡 (10,100)：紅色那半、綠色方塊的左下
+    let tn = await typingNow();
+    ok('E158 框裡點一下：打字的框出來、拿到焦點；字的左邊在點的地方、第一行的中間對著點的地方（中字行高 31）',
+      tn.state === 'typing' && tn.focused && tn.shown && tn.text === '' && same(await textNow(), { x: 10, y: 84.5, size: 'm', text: '' }), JSON.stringify([tn, await textNow()]));
+    await cap.keyboard.type('AB');
+    await cap.keyboard.press('Shift+Enter');
+    await cap.keyboard.type('甲乙');
+    tn = await typingNow();
+    ok('E158 打字：Shift+Enter 換行、中文也收（還在打字中）', tn.state === 'typing' && tn.text === 'AB\n甲乙', JSON.stringify(tn));
+    await cap.click('#tSizeS');
+    tn = await typingNow();
+    const edH = await cap.evaluate(() => document.getElementById('textIn').style.height);
+    ok('E158 打字中按「小」：這段字換成小字、焦點留在打字的框、記在這台電腦；框跟著變矮（兩行 × 21）',
+      tn.size === 's' && tn.focused && (await sizesNow()) === 'false,s,tSizeS' && (await cap.evaluate(() => localStorage.getItem('daybook.shotTextSize'))) === 's' && edH === '42px',
+      JSON.stringify([tn, await sizesNow(), edH]));
+    await cap.keyboard.press('Enter');
+    tn = await typingNow();
+    ok('E158 Enter：只放好這段字（打字的框收起來），沒有存檔', tn.state === 'edit' && !tn.shown && (await types()) === 'rect,arrow,line,text'
+      && same(await textNow(), { x: 10, y: 84.5, size: 's', text: 'AB\n甲乙' }) && !fs.existsSync(path.join(shots13, '639.png')), JSON.stringify([tn, await textNow()]));
+    const pastN = await cap.evaluate(() => past.length);
+    await cap.mouse.click(60, 190);   // 框裡 (10,140)：字的下面，空的地方
+    tn = await typingNow();
+    ok('E158 空的地方點一下：開一段新的', tn.state === 'typing' && tn.text === '' && (await types()) === 'rect,arrow,line,text,text', JSON.stringify(tn));
+    await cap.mouse.click(330, 30);   // 框外的右上（工具列在框的下面，假螢幕只有 400 寬、工具列換成兩行，下面點會點到「取消」）
+    ok('E158 什麼都沒打、點框外：那段拿掉、不算一步，框也沒重新框', (await typingNow()).state === 'edit' && (await types()) === 'rect,arrow,line,text'
+      && (await cap.evaluate(() => past.length)) === pastN && (await cap.textContent('#size')) === '200 × 150', JSON.stringify([await types(), await cap.evaluate(() => past.length), pastN]));
+    const mid = await textMid();
+    await cap.mouse.click(mid[0], mid[1]);
+    tn = await typingNow();
+    ok('E158 點打好的字：打開來改（游標在最後面）', tn.state === 'typing' && tn.focused && tn.text === 'AB\n甲乙'
+      && (await cap.evaluate(() => document.getElementById('textIn').selectionStart)) === 5, JSON.stringify(tn));
+    await cap.keyboard.type('X');
+    ok('E158 改字：多打的跟著畫', (await textNow()).text === 'AB\n甲乙X', JSON.stringify(await textNow()));
+    await cap.keyboard.press('Escape');
+    ok('E158 Esc：只放棄這次改的（換回原本的字），截圖沒取消', !cap.isClosed() && (await typingNow()).state === 'edit' && (await textNow()).text === 'AB\n甲乙', JSON.stringify(await textNow()));
+    await cap.click('#tRect');
+    await drag(mid[0], mid[1], mid[0] + 20, mid[1] + 5);
+    ok('E158 換成框、在字上拖：是搬字（沒多畫框），搬的距離跟拖的一樣', (await types()) === 'rect,arrow,line,text' && same(await textNow(), { x: 30, y: 89.5, size: 's', text: 'AB\n甲乙' }),
+      JSON.stringify([await types(), await textNow()]));
+    await cap.keyboard.press('Control+z');
+    ok('E158 Ctrl+Z：搬回原本的位置', same(await textNow(), { x: 10, y: 84.5, size: 's', text: 'AB\n甲乙' }), JSON.stringify(await textNow()));
+    await drag(mid[0], mid[1], mid[0] + 20, mid[1] + 5);
+    await cap.mouse.click(mid[0] + 20, mid[1] + 5);
+    await cap.keyboard.press('Control+a');
+    await cap.keyboard.press('Backspace');
+    await cap.keyboard.press('Enter');
+    ok('E158 打開來清空、Enter：那段字刪掉', (await typingNow()).state === 'edit' && (await types()) === 'rect,arrow,line', await types());
+    await cap.keyboard.press('Control+z');
+    ok('E158 Ctrl+Z：刪掉的字回來（搬過的位置）', same(await textNow(), { x: 30, y: 89.5, size: 's', text: 'AB\n甲乙' }), JSON.stringify(await textNow()));
+    const tb = await cap.evaluate(() => { const s = shapes.find(x => x.type === 'text'), b = textBox(s); return { x: s.x, y: s.y, w: b.w, h: b.h }; });
+    await cap.click('#tLine');   // 換回直線：下面「再打開：工具照上次用的（直線）」照舊
     await finished(() => cap.keyboard.press('Enter'));
     const f639 = path.join(shots13, '639.png');
     ok('E90 Enter：存成下一號 639.png（資料夾裡最大的 638 +1）、設定檔記下 639', await waitFor(() => fs.existsSync(f639)) && set13().shotNo === 639, JSON.stringify(set13()));
@@ -6284,9 +6348,13 @@ async function run(tmpRoot) {
       inkAt(160, 25) && same(png.at(175, 25), [0, 0, 255]) && inkAt(170, 130) && inkAt(185, 130) && same(png.at(155, 110), [0, 0, 255]),
       JSON.stringify([png.at(160, 25), png.at(175, 25), png.at(170, 130), png.at(185, 130), png.at(155, 110)]));
     ok('E90 直線畫進去了、沒有箭頭（尾端旁邊箭頭會蓋到的地方還是藍的）', inkAt(175, 50) && same(png.at(183, 54), [0, 0, 255]), JSON.stringify([png.at(175, 50), png.at(183, 54)]));
+    const inText = f => { let n = 0; for (let y = Math.floor(tb.y); y < tb.y + tb.h; y++) for (let x = Math.floor(tb.x); x < tb.x + tb.w; x++) if (f(png.at(x, y))) n++; return n; };
+    const textPx = { white: inText(c => c.every(v => v > 230)), ink: inText(c => Math.abs(c[0] - 0xe5) < 20 && Math.abs(c[1] - 0x39) < 20 && Math.abs(c[2] - 0x35) < 20) };
+    ok('E158 字存進去了：紅字白邊（字在紅色那半：白的是邊、#e53935 是字，底的純紅不算）', textPx.white > 30 && textPx.ink > 30, JSON.stringify(textPx));
     ok('E90 回到主視窗：提示存成幾號、清單多一張（今天那段最前面）', await waitFor(async () => (await toast13()).includes('639.png') && (await names())[1] === '639'), JSON.stringify(await names()));
     cap = await openCap();
     ok('E90 再打開：工具照上次用的（直線）', (await toolNow()) === 'line,tLine', await toolNow());
+    ok('E158 再打開：字的大小照上次的（小；工具是直線，大／中／小藏著）', (await sizesNow()) === 'true,s,tSizeS', await sizesNow());
     await drag(10, 10, 100, 100);
     await finished(() => cap.keyboard.press('Escape'));
     await sleep(300);
