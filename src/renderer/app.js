@@ -3140,6 +3140,21 @@ function shotBig(s) {
   $('shotBig').hidden = false;
 }
 const closeShotBig = () => { $('shotBig').hidden = true; };
+/* 放大看時 ←→ 看前後張（見 開發筆記 D206）：照畫面上縮圖的順序（→ 是排在後面的那張，新的在前所以是比較舊的），
+   收起來的保留那段跳過（看不到的不翻進去）；到頭停住、不提示，不接到另一頭。
+   capture 先攔（同 F1 說明頁的 ←→）；右鍵選單開著不換（選單對的是開的時候那張），說明頁這類蓋在上面的時候不換 */
+document.addEventListener('keydown', e => {
+  if ($('shotBig').hidden || shotMenu.on || e.ctrlKey || e.altKey || e.shiftKey || e.metaKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+  const r = $('shotBig').getBoundingClientRect();
+  if (!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('#shotBig')) return;   // F1 說明頁、設定的各頁（同一層 z-index）蓋在上面
+  e.preventDefault();
+  e.stopPropagation();
+  const rels = [...$('shotView').querySelectorAll('.shot')].filter(c => !c.closest('details:not([open])')).map(c => c.dataset.rel);
+  const i = rels.indexOf($('shotBig').dataset.rel);
+  const to = i < 0 ? null : rels[i + (e.key === 'ArrowLeft' ? -1 : 1)];
+  const s = to && [...shotPad.list.kept, ...shotPad.list.items].find(x => x.rel === to);
+  if (s) shotBig(s);
+}, true);
 $('shotBig').addEventListener('click', closeShotBig);
 $('shotBig').addEventListener('contextmenu', e => {
   e.preventDefault();

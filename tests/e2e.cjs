@@ -6338,6 +6338,45 @@ async function run(tmpRoot) {
     await shotCard('保留/舊的.png').locator('.shot-open').click();
     ok('E92 點縮圖：放大看那張', await waitFor(() => w.evaluate(() => !document.getElementById('shotBig').hidden && document.getElementById('shotBigImg').naturalWidth === 8))
       && (await w.textContent('#shotBigName')) === '舊的');
+    // E157：放大看時 ←→ 看前後張（D206）——照畫面上縮圖的順序（保留開著算進去），到頭停住、不接另一頭；換過去之後右鍵複製的是換到的那張；
+    // 右鍵選單開著、F1 說明頁蓋在上面時不換（保留收起來時翻不進去，接在 E113 後面）。最後換回「舊的」，後面照舊
+    const order157 = await w.$$eval('#shotView .shot', cs => cs.map(c => c.dataset.rel)), names157 = await names();
+    const bigAt = () => w.evaluate(() => { const b = document.getElementById('shotBig'); return { hidden: b.hidden, rel: b.dataset.rel, name: document.getElementById('shotBigName').textContent,
+      img: decodeURIComponent(document.getElementById('shotBigImg').src.split('/').pop().split('?')[0]) }; });
+    const bigIs = async i => (b => !b.hidden && b.rel === order157[i] && b.name === names157[i] && b.img === order157[i])(await bigAt());
+    const press157 = async (key, n = 1) => { for (let k = 0; k < n; k++) await w.keyboard.press(key); };
+    const at157 = order157.indexOf('保留/舊的.png'), last157 = order157.length - 1;
+    ok('E157 前提：保留開著、「舊的」前後都有別張', order157.length >= 5 && at157 > 0 && at157 < last157 && order157[last157] === '400.png', JSON.stringify(order157));
+    await press157('ArrowRight');
+    ok('E157 →：換成畫面上排在後面那張（名稱、圖跟著換）', await waitFor(() => bigIs(at157 + 1)), JSON.stringify(await bigAt()));
+    await press157('ArrowLeft');
+    ok('E157 ←：回到前面那張（舊的）', await waitFor(() => bigIs(at157)), JSON.stringify(await bigAt()));
+    await press157('ArrowRight', order157.length);
+    ok('E157 一直按 →：停在最後一張（最舊的 400），不接回第一張', await waitFor(() => bigIs(last157)), JSON.stringify(await bigAt()));
+    await press157('ArrowLeft', order157.length);
+    ok('E157 一直按 ←：停在第一張（保留那段的第一張），不接到最後一張', await waitFor(() => bigIs(0)), JSON.stringify(await bigAt()));
+    const long157 = order157.indexOf('保留/長.png');
+    await press157('ArrowRight', long157);
+    await waitFor(() => bigIs(long157));
+    await w.click('#shotBigImg', { button: 'right' });
+    await w.click('#shotMenu [data-act="copy"]');
+    ok('E157 換到「長」後右鍵複製：複製的是換到的那張', await waitFor(() => clipUri() === require('url').pathToFileURL(path.join(shots13, '保留', '長.png')).href), clipUri());
+    await w.click('#shotBigImg', { button: 'right' });
+    await waitFor(() => w.isVisible('#shotMenu'));
+    await press157('ArrowRight');
+    await sleep(200);
+    ok('E157 右鍵選單開著：→ 不換', await bigIs(long157) && await w.isVisible('#shotMenu'), JSON.stringify(await bigAt()));
+    await w.keyboard.press('Escape');
+    await waitFor(() => w.isHidden('#shotMenu'));
+    await w.keyboard.press('F1');
+    await waitFor(() => w.isVisible('#help'));
+    await press157('ArrowRight');
+    await sleep(200);
+    ok('E157 F1 說明頁蓋在上面：→ 不換放大看的', await bigIs(long157) && await w.isVisible('#help'), JSON.stringify(await bigAt()));
+    await w.keyboard.press('F1');
+    await waitFor(() => w.isHidden('#help'));
+    await press157(long157 > at157 ? 'ArrowLeft' : 'ArrowRight', Math.abs(long157 - at157));
+    ok('E157 換回「舊的」（說明頁關掉後 ←→ 照常）', await waitFor(() => bigIs(at157)), JSON.stringify(await bigAt()));
     await w.click('#shotBigImg', { button: 'right' });
     ok('E92 放大看按右鍵：選單疊在放大看上面', await waitFor(() => w.isVisible('#shotMenu')) && await w.isVisible('#shotBig')
       && await w.evaluate(() => document.elementFromPoint(...(r => [r.left + 5, r.top + 5])(document.getElementById('shotMenu').getBoundingClientRect()))?.closest('#shotMenu') != null));
@@ -6408,6 +6447,16 @@ async function run(tmpRoot) {
     await mdrag(c640.x - 6, c640.y - 6, c638.x + c638.width / 2, c638.y + 40);
     ok('E113 保留收起來時拖：框不到保留的（只有 640、638）', same(await picked(), ['640.png', '638.png']), JSON.stringify(await picked()));
     await w.keyboard.press('Escape');
+    // E157（接著）：保留收起來時，放大看的 ← 翻不進保留那段——第一張編號的（640）就停住
+    await shotCard('638.png').locator('.shot-open').click();
+    await waitFor(() => w.isVisible('#shotBig'));
+    await w.keyboard.press('ArrowLeft');
+    ok('E157 保留收起來：638 按 ← 換到 640', await waitFor(async () => (await bigAt()).rel === '640.png'), JSON.stringify(await bigAt()));
+    await w.keyboard.press('ArrowLeft');
+    await sleep(200);
+    ok('E157 保留收起來：640 再按 ← 停住（不翻進收起來的保留）', (await bigAt()).rel === '640.png' && !(await bigAt()).hidden, JSON.stringify(await bigAt()));
+    await w.keyboard.press('Escape');
+    await waitFor(() => w.isHidden('#shotBig'));
     await w.click('#shotView summary');   // 打開回去，後面照舊
     await waitFor(async () => (await kept13()).open);
 
