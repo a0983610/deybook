@@ -511,7 +511,7 @@ textarea {
 .nlHeadBtns svg { width: 20px; height: 20px; }   /* 記事本、文件檢視、常用上面那排圖示 16 → 20px（見 開發筆記 D193）：index.html 寫的 16 在這裡蓋掉 */
 :is(#nlQ, #mdQ) { min-width: 0; margin: 0 10px 4px; }   /* 找記事（D117）、找文件（D158），樣子跟日記本的搜尋框一樣 */
 #noteTree, #mdTree { flex: 1; overflow-y: auto; padding: 2px 0 8px; }
-#noteTree:focus:not(.drop) { outline: none; }   /* 游標在清單上（D117）：選到的那行已經框起來了 */
+#noteTree:focus:not(.drop), #mdTree:focus { outline: none; }   /* 游標在清單上（D117、D208）：記事清單選到的那行已經框起來了；文件檢視是那行自己的焦點框 */
 .nlNone { padding: 4px 16px; color: var(--muted); font-size: 13px; }
 #noteTree.drop, .nlRow.drop, .nlRow.sel { outline: 1px solid var(--accent); outline-offset: -1px; }
 .nlRow { position: relative; display: flex; align-items: center; }

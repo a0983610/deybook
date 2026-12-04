@@ -2297,6 +2297,63 @@ async function run(tmpRoot) {
     await win.click('#noteTabs .noteTab[data-key="f:第三份的標題"] .noteName');
     await waitFor(async () => (await curNote()) === '第三份的標題');
 
+    // E159（記事清單）：清單上的按鍵（見 開發筆記 D208）——↑↓ 上下一行（記事打開預覽、資料夾只停在那行、選到走到的那行）、→ 打開資料夾／走進去、
+    // ← 收起／走到它在的資料夾、Home／End；找記事那格 ↓ 進清單（篩的時候資料夾收不起來，← 走上去）；改名框裡不理；Enter 留下來、游標進文字框；狀態列。
+    // 最後刪掉建的、回到第三份的標題（E153 要用）
+    {
+    const d159 = path.join(noteDir, 'E159');
+    fs.mkdirSync(path.join(d159, '子'), { recursive: true });
+    for (const f of ['e159a', 'e159b', '子/e159c']) fs.writeFileSync(path.join(d159, ...f.split('/')) + '.txt', f);
+    await waitFor(async () => (await listKeys()).includes('d:E159'));
+    const at = () => win.evaluate(() => document.activeElement.closest('#noteTree .nlRow')?.dataset.key ?? null);
+    const sel = () => win.evaluate(() => document.querySelector('#noteTree .nlRow.sel')?.dataset.key ?? null);
+    const press = async (k, want) => { await win.keyboard.press(k); return waitFor(async () => (await at()) === want); };
+    await win.click(`${rowSel('d:E159')} .nlName`);
+    await waitFor(async () => (await listKeys()).includes('f:E159/e159a') && (await at()) === 'd:E159');
+    const before = await curNote();
+    ok('E159 記事清單 ↓：下一行是資料夾，只停在那行（選到它），看的記事不換',
+      await press('ArrowDown', 'd:E159/子') && (await sel()) === 'd:E159/子' && (await curNote()) === before, JSON.stringify([await at(), await sel(), await curNote()]));
+    await win.keyboard.press('ArrowRight');
+    ok('E159 記事清單 →：收著的資料夾打開、游標留在那行', await waitFor(async () => (await listKeys()).includes('f:E159/子/e159c')) && (await at()) === 'd:E159/子');
+    ok('E159 記事清單再 →：走到裡面第一行，記事打開成預覽、選到它、游標留在清單',
+      await press('ArrowRight', 'f:E159/子/e159c') && await waitFor(async () => (await curNote()) === 'e159c' && (await previewName()) === 'e159c')
+        && (await sel()) === 'f:E159/子/e159c' && (await at()) === 'f:E159/子/e159c');
+    const tabsN = (await noteNames()).length;
+    const [k1, k2] = (await listKeys()).filter(k => /^f:E159\/e159[ab]$/.test(k));   // 排序可能被別的案例換過：照畫面上的順序
+    ok('E159 記事清單 ↓：下一份換掉預覽（頁籤數不變）',
+      await press('ArrowDown', k1) && await waitFor(async () => (await previewName()) === k1.slice(7)) && (await noteNames()).length === tabsN, JSON.stringify(await noteNames()));
+    await press('ArrowDown', k2);
+    ok('E159 記事清單 ↑：回上一份', await press('ArrowUp', k1) && await waitFor(async () => (await curNote()) === k1.slice(7)));
+    ok('E159 記事清單 ← 在記事上：走到它在的資料夾，看的記事不換', await press('ArrowLeft', 'd:E159') && (await curNote()) === k1.slice(7));
+    await win.keyboard.press('ArrowLeft');
+    ok('E159 記事清單 ← 在打開的資料夾上：收起來、游標留在那行', await waitFor(async () => !(await listKeys()).includes(k1)) && (await at()) === 'd:E159');
+    const all = await listKeys();
+    ok('E159 記事清單 End／Home：最後一行、第一行', await press('End', all.at(-1)) && await press('Home', all[0]), JSON.stringify([await at(), all[0], all.at(-1)]));
+    await win.fill('#nlQ', 'e159');
+    await waitFor(async () => (await listKeys()).includes('f:E159/子/e159c'));
+    ok('E159 找記事那格 ↓：游標進清單第一份記事、打開成預覽',
+      await press('ArrowDown', 'f:E159/子/e159c') && await waitFor(async () => (await curNote()) === 'e159c' && (await previewName()) === 'e159c'));
+    ok('E159 記事清單篩的時候 ←：資料夾收不起來，走到它在的資料夾',
+      await press('ArrowLeft', 'd:E159/子') && await press('ArrowLeft', 'd:E159') && (await listKeys()).includes('f:E159/子/e159c'));
+    ok('E159 記事清單：狀態列寫 ↑↓ 換一行', (await win.textContent('#statusKeys')).startsWith('↑↓ 換一行'), await win.textContent('#statusKeys'));
+    await press('ArrowDown', 'd:E159/子');
+    await win.keyboard.press('F2');
+    await win.waitForSelector('#noteTree .note-rename');
+    await win.keyboard.press('ArrowDown');
+    ok('E159 記事清單改名框裡 ↓ 不理：游標還在框裡', await sleep(200).then(() => win.evaluate(() => document.activeElement.classList.contains('note-rename'))));
+    await win.keyboard.press('Escape');
+    await waitFor(async () => (await at()) === 'd:E159/子');
+    await press('ArrowDown', 'f:E159/子/e159c');
+    await win.keyboard.press('Enter');
+    ok('E159 記事清單 Enter 在記事上：留下來（不是預覽）、游標進文字框',
+      await waitFor(async () => (await previewName()) === null && (await curNote()) === 'e159c' && (await activeId()) === 'noteText'));
+    await win.fill('#nlQ', '');
+    fs.rmSync(d159, { recursive: true });
+    await waitFor(async () => !(await listKeys()).some(k => k.includes('E159')) && !(await noteNames()).includes('e159c'));
+    await win.click('#noteTabs .noteTab[data-key="f:第三份的標題"] .noteName');
+    await waitFor(async () => (await curNote()) === '第三份的標題');
+    }
+
     // E153：搜尋全部記事（見 開發筆記 D199）——Ctrl+Shift+F 左欄換成搜尋、打字就搜（不分大小寫）、照記事分組（照名稱排）、一行一列、找到的字標顏色；
     // 改過沒存的搜畫面上的字、不是 UTF-8 的不搜（寫幾份）；縮排不寫、長的一行從找到的字前面一點開始；點一行開成預覽、選到那個字，點兩下留著；點標題收起來；
     // 外面改了檔照同樣的字重搜；Esc 先清掉、再按回記事清單；找字框的「全部」帶框裡的字；Ctrl+P 換回記事清單；文字框選著字按 Ctrl+Shift+F 拿來找。最後刪掉、回到第三份的標題
@@ -3474,6 +3531,73 @@ async function run(tmpRoot) {
     await waitFor(async () => !(await keys124()).some(k => k.startsWith(fd)));
     await win.click('#actJournal');
     await waitFor(() => shown('#q'));
+    }
+
+    // E159（文件檢視）：清單上的按鍵（見 開發筆記 D208）——點資料夾、點文件之後游標留在那一行（原本清單重畫游標就掉了）；
+    // ↑↓ 上下一行（文件打開預覽、資料夾只停在那行），走到 .html 網頁載好了游標還在清單、接著按照樣換；→、←、End／Home；
+    // Enter 留下來、游標進內容；找文件那格 ↓ 進清單、篩的時候 ← 走上去；狀態列。最後刪掉建的、回日記
+    {
+    const dir = path.join(mdA, 'E159'), sub = path.join(dir, '子');
+    const fA = path.join(dir, 'e159a.md'), fB = path.join(dir, 'e159b.html'), fC = path.join(sub, 'e159c.md');
+    fs.mkdirSync(sub, { recursive: true });
+    fs.writeFileSync(fA, '# 甲份');
+    fs.writeFileSync(fB, '<!doctype html><meta charset="utf-8"><h1>乙頁</h1>');
+    fs.writeFileSync(fC, '# 丙份');
+    const esc = p => p.replace(/\\/g, '\\\\');
+    const rowSel = p => `#mdTree .nlRow[data-key="${esc(p)}"] .nlName`;
+    const keys = () => win.$$eval('#mdTree .nlRow', rs => rs.map(r => r.dataset.key));
+    const at = () => win.evaluate(() => document.activeElement.closest('#mdTree .nlRow')?.dataset.key ?? null);
+    const press = async (k, want) => { await win.keyboard.press(k); return waitFor(async () => (await at()) === want); };
+    const cur = () => win.evaluate(() => document.querySelector('#mdTabs .noteTab.on')?.dataset.key ?? null);
+    const preview = () => win.evaluate(() => document.querySelector('#mdTabs .noteTab.preview')?.dataset.key ?? null);
+    const view = () => win.innerText('#mdView').catch(() => '');
+    await win.click('#actMd');
+    await waitFor(() => win.$(rowSel(mdA)));
+    await win.click('#mdCollapse');
+    await waitFor(async () => !(await keys()).includes(dir));
+    await win.click(rowSel(mdA));
+    ok('E159 文件檢視點資料夾：打開、游標留在那行（原本重畫就掉了）', await waitFor(async () => (await keys()).includes(dir)) && (await at()) === mdA, String(await at()));
+    await win.click(rowSel(dir));
+    await waitFor(async () => (await keys()).includes(fA) && (await at()) === dir);
+    const before = await cur();
+    ok('E159 文件檢視 ↓：下一行是資料夾，只停在那行，看的文件不換', await press('ArrowDown', sub) && (await cur()) === before, JSON.stringify([await at(), await cur()]));
+    await win.keyboard.press('ArrowRight');
+    ok('E159 文件檢視 →：收著的資料夾打開、游標留在那行', await waitFor(async () => (await keys()).includes(fC)) && (await at()) === sub);
+    ok('E159 文件檢視再 →：走到裡面第一行，打開成預覽、游標留在清單',
+      await press('ArrowRight', fC) && await waitFor(async () => (await cur()) === fC && (await preview()) === fC && (await view()).includes('丙份')) && (await at()) === fC);
+    const tabsN = (await win.$$('#mdTabs .noteTab')).length;
+    const [k1, k2] = (await keys()).filter(k => k === fA || k === fB);   // 排序可能被別的案例換過：照畫面上的順序
+    await press('ArrowDown', k1);
+    ok('E159 文件檢視 ↓↓：一路換掉預覽（頁籤數不變）',
+      await press('ArrowDown', k2) && await waitFor(async () => (await cur()) === k2 && (await preview()) === k2) && (await win.$$('#mdTabs .noteTab')).length === tabsN);
+    if (k1 === fB) await press('ArrowUp', fB);
+    await waitFor(async () => { const f = await (await win.$('#docFrame'))?.contentFrame(); return !!f && !(await win.$eval('#docFrame', x => x.classList.contains('wait')))
+      && await f.evaluate(() => document.querySelector('h1')?.textContent === '乙頁').catch(() => false); }, 6000);
+    ok('E159 文件檢視走到 .html：網頁載好了游標還在清單那一行', (await cur()) === fB && (await at()) === fB, JSON.stringify([await cur(), await at()]));
+    ok('E159 文件檢視從 .html 接著按：照樣換', await press(k2 === fB ? 'ArrowUp' : 'ArrowDown', fA) && await waitFor(async () => (await cur()) === fA && (await view()).includes('甲份')));
+    ok('E159 文件檢視 ← 在文件上：走到它在的資料夾，看的文件不換', await press('ArrowLeft', dir) && (await cur()) === fA);
+    await win.keyboard.press('ArrowLeft');
+    ok('E159 文件檢視 ← 在打開的資料夾上：收起來、游標留在那行', await waitFor(async () => !(await keys()).includes(fA)) && (await at()) === dir);
+    ok('E159 文件檢視再 ←：走到釘住的資料夾', await press('ArrowLeft', mdA));
+    const all = await keys();
+    ok('E159 文件檢視 End／Home：最後一行、第一行', await press('End', all.at(-1)) && await press('Home', all[0]), JSON.stringify([await at(), all[0], all.at(-1)]));
+    await win.click(rowSel(dir));
+    await waitFor(async () => (await keys()).includes(fA));
+    await win.click(rowSel(fA));
+    ok('E159 文件檢視點文件：打開成預覽、游標留在那一行', await waitFor(async () => (await cur()) === fA && (await preview()) === fA) && (await at()) === fA, String(await at()));
+    await win.keyboard.press('Enter');
+    ok('E159 文件檢視 Enter 在文件上：留下來（不是預覽）、游標進內容',
+      await waitFor(async () => (await cur()) === fA && (await preview()) === null && (await win.evaluate(() => document.activeElement.id)) === 'mdView'));
+    await win.fill('#mdQ', 'E159');
+    await waitFor(async () => (await keys()).includes(fC));
+    ok('E159 找文件那格 ↓：游標進清單第一份、打開成預覽', await press('ArrowDown', fC) && await waitFor(async () => (await cur()) === fC && (await preview()) === fC));
+    ok('E159 文件檢視篩的時候 ←：資料夾收不起來，走到它在的資料夾', await press('ArrowLeft', sub) && await press('ArrowLeft', dir) && (await keys()).includes(fC));
+    ok('E159 文件檢視：狀態列寫 ↑↓ 換一行', (await win.textContent('#statusKeys')).startsWith('↑↓ 換一行'), await win.textContent('#statusKeys'));
+    await win.fill('#mdQ', '');
+    fs.rmSync(dir, { recursive: true });
+    await waitFor(async () => !(await keys()).some(k => k.startsWith(dir)));
+    await win.click('#actJournal');
+    await waitFor(() => win.isVisible('#q'));
     }
 
     // E125：.md 的大綱、標題連結（見 開發筆記 D159）——左欄清單底下的大綱列正在看的 .md 的標題（照層級縮排），點一下捲到內容最上面；

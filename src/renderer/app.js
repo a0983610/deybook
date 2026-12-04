@@ -2139,10 +2139,50 @@ function arrowEl() {
   s.innerHTML = ARROW_SVG;   // 固定的字串，不是檔案裡的東西
   return s;
 }
+/* 清單上的按鍵（見 開發筆記 D208）：記事清單、文件檢視清單共用，照 VS Code 的檔案總管。游標在清單上（點過一行、Tab 過去）時：
+   ↑↓ 上／下一行、Home／End 第一／最後一行：走到文件就打開預覽（同點一下，游標留在清單），走到資料夾只停在那行；
+   → 收著的資料夾打開、打開的走到裡面第一行；← 打開的資料夾收起，其他的走到它在的資料夾（找的格子有字時資料夾收不起來，也是走上去）；
+   Enter 在文件上是留下來、游標進內容（資料夾照按鈕自己的點一下：收起／打開）。有修飾鍵的、改名框裡的不理。
+   一行在第幾層看 data-depth（noteRow、mdRow 寫的）。h：q 找的格子、go(row) 走到那行、toggle(row) 收起／打開、pin(row) 留下來 */
+const treeRows = tree => [...tree.querySelectorAll('.nlRow[data-key]')];   // 新增資料夾的輸入框那行沒有 key，不算
+const treeDir = r => r.querySelector('.nlName').hasAttribute('aria-expanded');
+function treeKey(e, h) {
+  if (e.ctrlKey || e.altKey || e.shiftKey || e.metaKey || e.target.closest('input')) return;
+  const rows = treeRows(e.currentTarget), row = e.target.closest('.nlRow[data-key]'), i = rows.indexOf(row);
+  const depth = r => Number(r.dataset.depth), open = r => r.querySelector('.nlName').getAttribute('aria-expanded') === 'true';
+  let to;
+  if (isEnter(e)) {
+    if (!row || treeDir(row)) return;
+    e.preventDefault();
+    h.pin(row);
+    return;
+  }
+  if (e.key === 'ArrowDown') to = rows[i + 1];   // 沒選到哪一行（i 是 -1）：第一行
+  else if (e.key === 'ArrowUp') to = i < 0 ? rows.at(-1) : rows[i - 1];
+  else if (e.key === 'Home') to = rows[0];
+  else if (e.key === 'End') to = rows.at(-1);
+  else if (e.key === 'ArrowRight') {
+    if (row && treeDir(row) && !open(row)) { e.preventDefault(); h.toggle(row); return; }
+    if (row && treeDir(row) && rows[i + 1] && depth(rows[i + 1]) > depth(row)) to = rows[i + 1];
+  } else if (e.key === 'ArrowLeft') {
+    if (row && treeDir(row) && open(row) && !h.q.value.trim()) { e.preventDefault(); h.toggle(row); return; }
+    if (row) to = rows.slice(0, i).findLast(r => depth(r) < depth(row));
+  } else return;
+  e.preventDefault();   // 不讓清單自己捲
+  if (to && to !== row) h.go(to);
+}
+/* 找的格子按 ↓（D208）：游標進清單，走到第一份文件（同清單上 ↓ 走到它：打開預覽）；一份都沒有就是第一行 */
+function treeEnter(e, tree, go) {
+  if (e.key !== 'ArrowDown' || e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
+  e.preventDefault();
+  const rows = treeRows(tree), r = rows.find(x => !treeDir(x)) || rows[0];
+  if (r) go(r);
+}
 function noteRow(rel, isDir, depth, opened) {
   const k = (isDir ? 'd:' : 'f:') + rel, open = opened || notePad.expanded.has(rel);
   const row = el('div', 'nlRow' + (notePad.sel === k ? ' sel' : '') + (!isDir && noteCur && noteKey(noteCur) === k ? ' on' : ''));
   row.dataset.key = k;
+  row.dataset.depth = depth;   // 清單上的按鍵（D208）
   row.draggable = true;
   row.style.paddingLeft = 4 + depth * 12 + (isDir ? 0 : 16) + 'px';   // 記事空出箭頭的位置，名稱跟同一層的資料夾對齊
   const name = button('nlName', isDir ? null : noteBase(rel), () => noteListClick(k));
@@ -2324,7 +2364,7 @@ $('nlQ').addEventListener('keydown', e => {
   } else if (e.key === 'Escape') {
     e.preventDefault();
     if ($('nlQ').value) { $('nlQ').value = ''; noteListRender(); } else if (noteCur) $('noteText').focus();
-  }
+  } else treeEnter(e, $('noteTree'), noteTreeKeys.go);   // ↓ 進清單（D208）
 });
 /* ---------- 搜尋全部記事（見 開發筆記 D199）：照 VS Code 的「在檔案中搜尋」----------
    Ctrl+Shift+F、找字框的「全部」打開：左欄記事清單那塊換成這塊（#noteList 的 data-search）。要找的字：「全部」、在找字框裡按的拿框裡的字，
@@ -2441,6 +2481,24 @@ $('noteTree').addEventListener('keydown', e => {
   e.preventDefault();
   if (e.key === 'F2') noteListRename(row, notePad.sel); else noteRemove(notePad.sel, true);
 });
+/* ↑↓、Home／End、←→、Enter（D208，treeKey）：走到的那行就是選到的（F2、Delete 對它）。
+   記事先開（選到、正在看的跟著換），再重畫、游標放上去：從找記事那格進來時游標還不在清單上，重畫不會放回去 */
+const noteTreeKeys = {
+  q: $('nlQ'),
+  go(r) {
+    const k = r.dataset.key;
+    notePad.sel = k;
+    if (k[0] === 'f') openNote(noteOf(k), 'list');
+    noteListRender();
+    noteListFocus();
+  },
+  toggle: r => noteListClick(r.dataset.key),
+  pin(r) {
+    notePad.sel = r.dataset.key;
+    openNote(noteOf(r.dataset.key), 'pin');
+  },
+};
+$('noteTree').addEventListener('keydown', e => treeKey(e, noteTreeKeys));
 /* 右鍵選單（D117）：在記事、資料夾上按右鍵先選到它（新增就加在它的資料夾裡，照 VS Code）；空白的地方不選、只有新增（最上層）。
    點一個做完就收起來；Esc、點外面也收起來 */
 let noteMenuKey = null;
@@ -2837,6 +2895,8 @@ const mdClose = keys => act(async () => {
   await mdRender();
 });
 function mdListRender() {
+  // 游標在清單上：重畫後放回原本那一行（點一下、↑↓ 打開了，游標才留在清單，D208）；那行沒了就是清單本身
+  const had = $('mdTree').contains(document.activeElement), at = had && document.activeElement.closest('.nlRow')?.dataset.key;
   const rows = [];
   // 找文件（D158）：比「釘住的資料夾的名稱/相對路徑」（名稱和所在的資料夾，照 VS Code 的 Ctrl+P），不分大小寫、空白隔開的每個詞都要有；
   // 留下符合的檔和它們在的資料夾（都打開，不記成展開），一份都沒有的釘住資料夾不列
@@ -2867,6 +2927,7 @@ function mdListRender() {
   }
   if (words.length && !found) rows.push(el('div', 'nlNone', L('沒有符合的文件')));
   $('mdTree').replaceChildren(...rows);
+  if (had) (mdRowOf(at)?.querySelector('.nlName') || $('mdTree')).focus();
 }
 /* 找文件（D158）：清單上面那格，打字就篩（mdListRender）；Enter 開第一份（留著、游標進內容），Esc 有字先清掉、沒字回內容（同找記事，D117）。
    文件檢視開著時 Ctrl+P 跳進來（mdQuick；在下面「快捷鍵」那段，游標在 .html 裡按的由網頁裡的監聽通知） */
@@ -2885,14 +2946,26 @@ $('mdQ').addEventListener('keydown', e => {
   } else if (e.key === 'Escape') {
     e.preventDefault();
     if ($('mdQ').value) { $('mdQ').value = ''; mdListRender(); } else if (mdPad.cur) mdBack();
-  }
+  } else treeEnter(e, $('mdTree'), mdTreeKeys.go);   // ↓ 進清單（D208）
 });
+/* ↑↓、Home／End、←→、Enter（D208，treeKey）：游標先放到那行，再打開（mdListRender 重畫後放回游標在的那行） */
+const mdTreeKeys = {
+  q: $('mdQ'),
+  go(r) {
+    r.querySelector('.nlName').focus();
+    if (r.dataset.kind === 'file') mdOpen(r.dataset.key, 'list');
+  },
+  toggle: r => mdToggle(r.dataset.key),
+  pin: r => mdOpen(r.dataset.key, 'pin').then(mdBack),
+};
+$('mdTree').addEventListener('keydown', e => treeKey(e, mdTreeKeys));
 // kind：'root' 釘住的資料夾、'dir' 底下的資料夾、'file' 一份 .md；r 是它在哪個釘住的資料夾（右鍵的複製相對路徑從這裡算，D121）
 function mdRow(p, kind, depth, open, r) {
   const row = el('div', 'nlRow' + (kind === 'root' ? ' mdRoot' : '') + (kind === 'file' && p === mdPad.cur ? ' on' : ''));
   row.dataset.key = p;
   row.dataset.kind = kind;
   row.dataset.root = r.dir;
+  row.dataset.depth = depth;   // 清單上的按鍵（D208）
   row.style.paddingLeft = 4 + depth * 12 + (kind === 'file' ? 16 : 0) + 'px';   // .md 空出箭頭的位置，名稱跟同一層的資料夾對齊
   const name = button('nlName', kind === 'file' ? mdName(p) : null, () => (kind === 'file' ? mdOpen(p, 'list') : mdToggle(p)));
   name.setAttribute('role', 'treeitem');
@@ -4463,13 +4536,15 @@ const HINTS = [
   ['#noteReplQ', [['Enter', L('取代')], ['Ctrl+Alt+Enter', L('全部取代')], ['Esc', L('關掉')]]],   // 見 開發筆記 D108
   ['#noteGotoQ', [['Enter', L('跳過去')], ['Esc', L('取消')]]],
   ['.note-rename', [['Enter', L('改名／存檔')], ['Esc', L('取消')]]],
-  ['#nlQ', [['Enter', L('開第一份')], ['Esc', L('清掉／回文字框')]]],   // 找記事（見 開發筆記 D117）
+  ['#nlQ', [['Enter', L('開第一份')], ['↓', L('進清單')], ['Esc', L('清掉／回文字框')]]],   // 找記事（見 開發筆記 D117）；↓ 見 D208
   ['#nsQ', [['Enter', L('重搜')], ['Esc', L('清掉／回記事清單')]]],   // 搜尋全部記事（見 開發筆記 D199）
   ['.nsLine', [['Enter', L('打開、選到那個字')]]],
   ['#mdFindQ', [['Enter', L('下一個')], ['Shift+Enter', L('上一個')], ['Esc', L('關掉')]]],   // 文件檢視找字（見 開發筆記 D147）
-  ['#mdQ', [['Enter', L('開第一份')], ['Esc', L('清掉／回文件')]]],   // 找文件（見 開發筆記 D158）
+  ['#mdQ', [['Enter', L('開第一份')], ['↓', L('進清單')], ['Esc', L('清掉／回文件')]]],   // 找文件（見 開發筆記 D158）；↓ 見 D208
   ['#tabSwitch', [['Tab', L('下一個')], ['Shift+Tab', L('上一個')], [L('放開 Ctrl'), L('換過去')], ['Esc', L('不換')]]],   // Ctrl+Tab 的清單（見 開發筆記 D160）
-  ['#noteTree, #noteTree .nlName', [['F2', L('改名')], ['Delete', L('刪除')], [L('右鍵'), L('選單')], ['Ctrl+P', L('找記事')]]],
+  // 清單上的按鍵（見 開發筆記 D117、D208）
+  ['#noteTree, #noteTree .nlName', [['↑↓', L('換一行')], ['←→', L('收起／打開')], ['Enter', L('留下來')], ['F2', L('改名')], ['Delete', L('刪除')], [L('右鍵'), L('選單')], ['Ctrl+P', L('找記事')]]],
+  ['#mdTree, #mdTree .nlName', [['↑↓', L('換一行')], ['←→', L('收起／打開')], ['Enter', L('留下來')], [L('右鍵'), L('選單')], ['Ctrl+P', L('找文件')]]],
   ['.shot-name-in', [['Enter', L('留下來')], ['Esc', L('取消')]]],   // 截圖取名（見 開發筆記 D129）
   ['.noteAskBtns button', [['←→', L('換按鈕')], ['Enter', L('按藍色那顆')], ['Esc', L('取消')]]],   // 詢問框（見 開發筆記 D201）
 ];

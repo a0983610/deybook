@@ -271,8 +271,8 @@
         </span>
       </div>
       <!-- 找記事（D117）：只看名稱，打字就篩；記事本開著時 Ctrl+P 跳進來 -->
-      <input id="nlQ" type="search" placeholder="找記事（Ctrl+P）" title="只找名稱，空白隔開的每個詞都要有；Enter 開第一份、Esc 清掉" autocomplete="off" spellcheck="false">
-      <!-- tabindex：點過清單之後游標留在清單上，F2 改名、Delete 刪除才接得到（D117） -->
+      <input id="nlQ" type="search" placeholder="找記事（Ctrl+P）" title="只找名稱，空白隔開的每個詞都要有；Enter 開第一份、Esc 清掉、↓ 進清單" autocomplete="off" spellcheck="false">
+      <!-- tabindex：點過清單之後游標留在清單上，F2 改名、Delete 刪除、↑↓ 換記事才接得到（D117、D208） -->
       <div id="noteTree" role="tree" aria-label="記事清單" tabindex="-1"></div>
       <!-- 搜尋全部記事（見 開發筆記 D199）：Ctrl+Shift+F、找字框的「全部」打開，開著時蓋掉上面那幾塊（#noteList 的 data-search）。
            打字就搜，照記事分組列出符合的那幾行；點標題收起來，點一行打開那份（預覽）、選到那個字，點兩下留著 -->
@@ -317,8 +317,9 @@
         </span>
       </div>
       <!-- 找文件（D158）：比名稱和所在的資料夾（從釘住的資料夾的名稱算起），打字就篩；文件檢視開著時 Ctrl+P 跳進來 -->
-      <input id="mdQ" type="search" placeholder="找文件（Ctrl+P）" title="比名稱和所在的資料夾，空白隔開的每個詞都要有；Enter 開第一份、Esc 清掉" autocomplete="off" spellcheck="false">
-      <div id="mdTree" role="tree" aria-label="文件檢視的清單"></div>
+      <input id="mdQ" type="search" placeholder="找文件（Ctrl+P）" title="比名稱和所在的資料夾，空白隔開的每個詞都要有；Enter 開第一份、Esc 清掉、↓ 進清單" autocomplete="off" spellcheck="false">
+      <!-- tabindex：點過清單之後游標留在清單上（那一行不見了就放在清單本身），↑↓ 換文件才接得到（D208） -->
+      <div id="mdTree" role="tree" aria-label="文件檢視的清單" tabindex="-1"></div>
       <!-- 清單和大綱中間的線（D162）：拉動調整大綱的高度，點兩下還原；大綱收起來時不出現 -->
       <div id="sashOutline" class="sash row" title="拉動調整大綱的高度；點兩下還原"></div>
       <!-- 大綱（D159）：正在看的 .md 的標題，照 VS Code 檔案總管下面的「大綱」；點一下捲到那段，捲的時候標出現在看到哪一段。點「大綱」收起／打開 -->
@@ -691,7 +692,8 @@
             <tr><td><kbd>Ctrl+Tab</kbd></td><td>照最近看過的換：按住 Ctrl 跳出清單，<kbd>Tab</kbd> 往下、<kbd>Shift+Tab</kbd> 往上，放開 Ctrl 換過去</td></tr>
             <tr><td><kbd>Ctrl+PageUp</kbd> <kbd>Ctrl+PageDown</kbd></td><td>換到左邊／右邊的頁籤；拖頁籤調順序</td></tr>
             <tr><td>左邊記事清單</td><td>點一下預覽（點下一份就換掉）、點兩下留著；拖到資料夾搬過去；滑過出現 ✎ 改名、× 丟資源回收筒；右鍵有新增、改名、刪除、在檔案總管中顯示、複製路徑；上面的排序鈕換成照修改時間、建立日期排</td></tr>
-            <tr><td><kbd>Ctrl+P</kbd></td><td>找記事：游標跳到左邊清單上面那格（只找名稱）；<kbd>Enter</kbd> 開第一份、<kbd>Esc</kbd> 清掉</td></tr>
+            <tr><td><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></td><td>游標在清單上時：↑↓ 換上／下一行（記事打開預覽，資料夾只停在那行）、<kbd>Home</kbd> <kbd>End</kbd> 第一／最後一行；→ 打開資料夾（打開的走進去）、← 收起（在記事上是走到它在的資料夾）；<kbd>Enter</kbd> 留下來、游標進文字框</td></tr>
+            <tr><td><kbd>Ctrl+P</kbd></td><td>找記事：游標跳到左邊清單上面那格（只找名稱）；<kbd>Enter</kbd> 開第一份、<kbd>↓</kbd> 進清單、<kbd>Esc</kbd> 清掉</td></tr>
             <tr><td><kbd>F2</kbd> <kbd>Delete</kbd></td><td>清單上選到的那行改名／刪除（游標在清單上時；刪除先問，<kbd>Enter</kbd> 確定）</td></tr>
             <tr><td><kbd>Ctrl+F</kbd></td><td>找字（只找這份）；<kbd>Enter</kbd> 下一個、<kbd>Shift+Enter</kbd> 上一個、<kbd>Esc</kbd> 關掉；框裡的「全部」拿這個字搜全部記事</td></tr>
             <tr><td><kbd>Ctrl+Shift+F</kbd></td><td>搜全部記事的內容：左欄換成搜尋結果（照記事分組列出符合的那幾行），點一行打開那份、選到那個字；<kbd>Esc</kbd> 清掉，沒字時回記事清單</td></tr>
@@ -706,7 +708,8 @@
         <section>
           <table>
             <tr><td>左邊清單</td><td>上面的「＋」釘一個放 .md、.html 的資料夾，滑過資料夾出現 × 不釘（檔案不動）；點一下預覽、點兩下留著；右鍵有在檔案總管中顯示、複製路徑、複製相對路徑、釘資料夾、不釘（.html 多用瀏覽器開；.md、.html 有刪除，先問一次、丟資源回收筒）；上面的排序鈕換成照修改時間、建立日期排</td></tr>
-            <tr><td><kbd>Ctrl+P</kbd></td><td>找文件：游標跳到左邊清單上面那格（比名稱和所在的資料夾）；<kbd>Enter</kbd> 開第一份、<kbd>Esc</kbd> 清掉</td></tr>
+            <tr><td><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></td><td>游標在清單上時：↑↓ 換上／下一行（文件打開預覽，資料夾只停在那行）、<kbd>Home</kbd> <kbd>End</kbd> 第一／最後一行；→ 打開資料夾（打開的走進去）、← 收起（在文件上是走到它在的資料夾）；<kbd>Enter</kbd> 留下來、游標進內容</td></tr>
+            <tr><td><kbd>Ctrl+P</kbd></td><td>找文件：游標跳到左邊清單上面那格（比名稱和所在的資料夾）；<kbd>Enter</kbd> 開第一份、<kbd>↓</kbd> 進清單、<kbd>Esc</kbd> 清掉</td></tr>
             <tr><td>左邊大綱</td><td>正在看的 .md 的標題，點一下捲到那段；捲的時候標出現在看到哪一段；點「大綱」收起／打開；跟清單中間的線拉動調高度（點兩下還原）</td></tr>
             <tr><td>點連結</td><td>網址用瀏覽器開；連到別份 .md、.html 的（在釘住的資料夾裡）在這裡開；#段落 跳到那段（別份的也是）</td></tr>
             <tr><td><kbd>Ctrl+F</kbd></td><td>找字（只找正在看的那份）；選著一段字按就拿來找；<kbd>Enter</kbd> 下一個、<kbd>Shift+Enter</kbd> 上一個、<kbd>Esc</kbd> 關掉</td></tr>
