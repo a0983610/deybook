@@ -167,6 +167,15 @@ async function keyMenuAt(loc, menu) {
 }
 /* E142：點外面——在 body 上送一個 mousedown（選單、它的鈕以外的地方），不點到任何東西、不換焦點 */
 const outsideDown = page => page.evaluate(() => document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
+/* 等清單安靜：sel 那塊 0.5 秒沒再換掉子元素才往下（最多等 5 秒）。daybook 自己存了檔，資料夾監看約 0.2 秒後會把它通知回來、再重畫一次清單；
+   要靠焦點（E65）、用 Playwright 拖（E80）之前先等它過去（見 開發筆記 D145、D209） */
+const listQuiet = (page, sel) => page.evaluate(sel => new Promise(res => {
+  let t = setTimeout(done, 500);
+  const o = new MutationObserver(() => { clearTimeout(t); t = setTimeout(done, 500); });
+  const cap = setTimeout(done, 5000);
+  function done() { clearTimeout(t); clearTimeout(cap); o.disconnect(); res(); }
+  o.observe(document.querySelector(sel), { childList: true });
+}), sel);
 
 /* E9：每個開起來的 daybook 自己說的設定與快取、紀錄資料夾（說明頁那支 filesInfo）。
    不去讀使用者真的 %APPDATA%\daybook、紀錄資料夾，使用者開著 daybook 時跑也不受影響（見 開發筆記 D111） */
@@ -1062,13 +1071,7 @@ async function run(tmpRoot) {
       fs.existsSync(clipFile) ? JSON.stringify(fs.readFileSync(clipFile, 'utf8')) : '沒有檔');
     // 先等剪貼簿清單 0.5 秒沒再重畫：存檔後資料夾監看約 0.2 秒會把 daybook 自己寫的檔通知回來、再重畫一次清單，
     // 落在 focus 和 Enter 中間的話焦點跟著舊的鈕被拿掉、Enter 沒作用（見 開發筆記 D145）
-    await win.evaluate(() => new Promise(res => {
-      let t = setTimeout(done, 500);
-      const o = new MutationObserver(() => { clearTimeout(t); t = setTimeout(done, 500); });
-      const cap = setTimeout(done, 5000);
-      function done() { clearTimeout(t); clearTimeout(cap); o.disconnect(); res(); }
-      o.observe(document.getElementById('snipList'), { childList: true });
-    }));
+    await listQuiet(win, '#snipList');
     await card('測試帳號').locator('.snip-copy').focus();
     await win.keyboard.press('Enter');
     ok('E65 用鍵盤選到卡片按 Enter：也是複製', await waitFor(() => fs.readFileSync(clipFile, 'utf8') === 'cm8 / 1234'));
@@ -2116,6 +2119,9 @@ async function run(tmpRoot) {
     await waitFor(async () => (await curNote()) === 'A' && (await previewName()) === null);
     await caretEnd();
     await win.keyboard.type('+');
+    // 先等記事清單 0.5 秒沒再重畫：上面取名存檔後監看約 0.2 秒會再重畫一次清單，落在 Playwright 檢查完要拖的那一行、還沒按下之間的話，
+    // 按下會被 Playwright 擋掉（點到的不是它記的那個元素），這次拖拉沒有 drop、檔案沒搬（見 開發筆記 D209）
+    await listQuiet(win, '#noteTree');
     await win.dragAndDrop(rowSel('f:A'), rowSel('d:工作'));
     ok('E80 拖進資料夾：檔案搬過去；開著、改過沒存的頁籤跟著搬（還是 ●、字還在）',
       await waitFor(async () => fs.existsSync(path.join(dWork, 'A.txt')) && !fs.existsSync(path.join(noteDir, 'A.txt')) && (await listKeys()).includes('f:工作/A')
@@ -2124,6 +2130,7 @@ async function run(tmpRoot) {
     ok('E80 搬過去之後 Ctrl+S：寫進新的位置', await waitFor(() => readN(path.join(dWork, 'A.txt')) === 'aaa+'));
     fs.writeFileSync(path.join(noteDir, '工作的事.txt'), 'root');
     await waitFor(async () => (await listKeys()).includes('f:工作的事'));
+    await listQuiet(win, '#noteTree');   // 同上：上面 Ctrl+S 存檔、外面寫檔，監看的重畫可能還沒全部到（D209）
     await win.dragAndDrop(rowSel('f:工作的事'), rowSel('d:工作'));
     ok('E80 拖到已經有同名的資料夾：不搬、提示', await waitFor(async () => (await toast()).includes('已經有「工作的事」')) && readN(path.join(noteDir, '工作的事.txt')) === 'root' && readN(fJob) === '工作的事',
       await toast());
