@@ -563,6 +563,10 @@ textarea {
 /* MD 檢視（D118）：清單最上面一層是釘住的資料夾，粗一點；內容照 VS Code 的 Markdown 預覽排（字照「內容字的大小」，D113），
    太寬的表格、程式碼自己左右捲，不撐開整個畫面 */
 .mdRoot .nlName { font-weight: 600; }
+/* 拖釘住的資料夾調順序（D210）放開的位置畫線：插在哪個釘住的資料夾前面就畫在它上緣；搬到最後面畫在清單最後一行的下緣（可能是底下的檔案那行）。一行貼一行，線壓在接縫上 */
+#mdTree .nlRow.drop-before::before, #mdTree .nlRow.drop-after::after { content: ''; position: absolute; left: 0; right: 0; z-index: 1; height: 2px; background: var(--accent); pointer-events: none; }
+#mdTree .nlRow.drop-before::before { top: -1px; }
+#mdTree .nlRow.drop-after::after { bottom: -1px; }
 /* 大綱（D159）：清單底下一塊，最多佔左欄的四成（多的自己捲）；一行一個標題，樣子照清單的一行（目前那段照正在看的那份的底色）。點標題列收起來只剩那一行 */
 #mdOutline { display: flex; flex-direction: column; max-height: 40%; min-height: 0; border-top: 1px solid var(--line); }
 /* 拉過（D162）：app.js 給 flex-basis、拿掉四成的上限；放不下時先縮大綱（最少標題列＋一行），清單最少 60px */

@@ -2959,6 +2959,21 @@ const mdTreeKeys = {
   pin: r => mdOpen(r.dataset.key, 'pin').then(mdBack),
 };
 $('mdTree').addEventListener('keydown', e => treeKey(e, mdTreeKeys));
+/* 釘住的資料夾調順序（見 開發筆記 D210）：照剪貼簿的分類那行（reorder.js 的 hookHead，D200）——拖釘住的資料夾那行（打開的連底下那些行算一整段的位置）、
+   游標在那行按 Alt+↑↓ 跟上一個／下一個換位置；順序存回設定檔的 mdRoots（同釘資料夾）。
+   找文件有字時不給搬：沒符合的釘住資料夾藏起來了，搬到第幾個對不上。存好只把 mdPad.roots 照著搬、重畫清單，不重列（重列要掃過每個資料夾） */
+const mdOrder = makeReorder({
+  list: 'mdTree', card: 'nlRow', head: 'mdRoot',   // card：算一段到哪一行為止（每一行都是 .nlRow，只有 .mdRoot 拖得動）
+  busy: () => !!$('mdQ').value.trim(), busyMsg: L('先清掉「找文件」的字，再調順序'),
+  refresh: mdListRender,
+  heads: {
+    save: async (x, to) => {   // x：{ index（第幾個釘住的資料夾）, dir }
+      await api.mdMove(x.index, x.dir, to);
+      mdPad.roots.splice(to, 0, ...mdPad.roots.splice(x.index, 1));
+    },
+    focus: to => $('mdTree').querySelectorAll(':scope > .mdRoot .nlName')[to]?.focus(),
+  },
+});
 // kind：'root' 釘住的資料夾、'dir' 底下的資料夾、'file' 一份 .md；r 是它在哪個釘住的資料夾（右鍵的複製相對路徑從這裡算，D121）
 function mdRow(p, kind, depth, open, r) {
   const row = el('div', 'nlRow' + (kind === 'root' ? ' mdRoot' : '') + (kind === 'file' && p === mdPad.cur ? ' on' : ''));
@@ -2983,6 +2998,7 @@ function mdRow(p, kind, depth, open, r) {
     del.title = L('不釘這個資料夾（檔案不會動）');
     tools.append(del);
     row.append(tools);
+    mdOrder.hookHead(row, name, { index: mdPad.roots.indexOf(r), dir: p });   // 拖、Alt+↑↓ 調順序（D210）
   }
   return row;
 }
@@ -4544,6 +4560,7 @@ const HINTS = [
   ['#tabSwitch', [['Tab', L('下一個')], ['Shift+Tab', L('上一個')], [L('放開 Ctrl'), L('換過去')], ['Esc', L('不換')]]],   // Ctrl+Tab 的清單（見 開發筆記 D160）
   // 清單上的按鍵（見 開發筆記 D117、D208）
   ['#noteTree, #noteTree .nlName', [['↑↓', L('換一行')], ['←→', L('收起／打開')], ['Enter', L('留下來')], ['F2', L('改名')], ['Delete', L('刪除')], [L('右鍵'), L('選單')], ['Ctrl+P', L('找記事')]]],
+  ['#mdTree .mdRoot .nlName', [['↑↓', L('換一行')], ['←→', L('收起／打開')], ['Alt+↑↓', L('調順序')], ['Enter', L('留下來')], [L('右鍵'), L('選單')], ['Ctrl+P', L('找文件')]]],   // 釘住的資料夾那行多 Alt+↑↓（D210）
   ['#mdTree, #mdTree .nlName', [['↑↓', L('換一行')], ['←→', L('收起／打開')], ['Enter', L('留下來')], [L('右鍵'), L('選單')], ['Ctrl+P', L('找文件')]]],
   ['.shot-name-in', [['Enter', L('留下來')], ['Esc', L('取消')]]],   // 截圖取名（見 開發筆記 D129）
   ['.noteAskBtns button', [['←→', L('換按鈕')], ['Enter', L('按藍色那顆')], ['Esc', L('取消')]]],   // 詢問框（見 開發筆記 D201）

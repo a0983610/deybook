@@ -68,6 +68,7 @@ contextBridge.exposeInMainWorld('daybook', {
   mdList: () => ipcRenderer.invoke('md:list'),
   mdAdd: () => ipcRenderer.invoke('md:add'),
   mdRemove: dir => ipcRenderer.invoke('md:remove', dir),
+  mdMove: (i, dir, to) => ipcRenderer.invoke('md:move', i, dir, to),   // 第 i 個釘住的資料夾（dir）搬到第 to 個（D210）
   mdRead: file => ipcRenderer.invoke('md:read', file),
   mdResolve: (from, href) => ipcRenderer.invoke('md:resolve', from, href),
   mdLink: url => ipcRenderer.invoke('md:link', url),   // 用瀏覽器開 http、https、mailto 的連結

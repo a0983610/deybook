@@ -2627,6 +2627,51 @@ async function run(tmpRoot) {
     ok('E82 開著兩份同名的：頁籤後面寫在哪個資料夾', await waitFor(async () => same(await hints(), ['mdB', '子'])), JSON.stringify(await hints()));
     await win.click('#mdAddRoot');
     ok('E82 同一個資料夾再釘一次：提示已經釘了、清單不變', await waitFor(async () => (await toastText()).includes('已經釘了')) && (await mdKeys()).filter(k => k === mdB).length === 1);
+
+    // E160：釘住的資料夾調順序（見 開發筆記 D210）——mdA 拖到 mdB 那段最後一行的下半（插在最後面）；按著 mdA 移到 mdB 那行的上緣、看線、放開（插回最前面）；
+    // 選到 mdB 按 Alt+↑、到頂再 Alt+↑、Alt+↓（游標跟著那行）；找文件有字時 Alt+↑ 不搬、提示。順序看清單、也看主程序記的（mdList）。最後照原本 mdA、mdB
+    {
+    const roots = () => win.$$eval('#mdTree .mdRoot', rs => rs.map(r => r.dataset.key));
+    const saved = () => win.evaluate(() => window.daybook.mdList().then(l => l.map(r => r.dir)));
+    const order = async want => same(await roots(), want) && same(await saved(), want);
+    const rootRow = p => win.locator(mdRowSel(p));
+    const focusRoot = () => win.evaluate(() => document.activeElement?.closest('.mdRoot')?.dataset.key ?? null);
+    await listQuiet(win, '#mdTree');   // 上面外面寫檔、刪檔，監看的重畫可能還沒全部到，拖之前先等清單安靜（D209）
+    const last = win.locator('#mdTree .nlRow').last(), lb = await last.boundingBox();
+    await rootRow(mdA).dragTo(last, { targetPosition: { x: 20, y: lb.height - 3 } });
+    ok('E160 拖到最後一段最後一行的下半：插在最後面（清單、主程序記的都是）', await waitFor(() => order([mdB, mdA])), JSON.stringify({ roots: await roots(), saved: await saved() }));
+
+    await listQuiet(win, '#mdTree');
+    const a = await rootRow(mdA).boundingBox(), b = await rootRow(mdB).boundingBox();
+    await win.mouse.move(a.x + 20, a.y + a.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(b.x + 20, b.y + 4, { steps: 5 });
+    await win.mouse.move(b.x + 21, b.y + 4);   // 同 E86：滑進新元素那一下沒發 dragover，同一個位置再移 1px（D125）
+    const mark = await win.$$eval('#mdTree .nlRow', rs => rs.filter(r => r.matches('.drop-before, .drop-after')).map(r => [r.dataset.key, r.classList.contains('drop-before') ? 'before' : 'after']));
+    const line = await win.$eval(mdRowSel(mdB), r => getComputedStyle(r, '::before').height);
+    await win.mouse.up();
+    ok('E160 拖的時候：放開的位置畫線（只有 mdB 那行的上緣一條，2px）', same(mark, [[mdB, 'before']]) && line === '2px', JSON.stringify({ mark, line }));
+    ok('E160 拖到第一個的上半：插回最前面', await waitFor(() => order([mdA, mdB])), JSON.stringify({ roots: await roots(), saved: await saved() }));
+
+    await rootRow(mdB).locator('.nlName').focus();
+    await win.keyboard.press('Alt+ArrowUp');
+    ok('E160 Alt+↑：跟上一個換位置、游標跟著那行；狀態列寫 Alt+↑↓ 調順序', await waitFor(async () => await order([mdB, mdA]) && (await focusRoot()) === mdB
+      && (await win.textContent('#statusKeys')).includes('Alt+↑↓ 調順序')), JSON.stringify({ roots: await roots(), focus: await focusRoot(), keys: await win.textContent('#statusKeys') }));
+    await win.keyboard.press('Alt+ArrowUp');
+    await sleep(200);
+    ok('E160 到頂再 Alt+↑：不動、不報錯', await order([mdB, mdA]) && (await focusRoot()) === mdB && !(await toastText()).includes('變了'), JSON.stringify({ roots: await roots(), toast: await toastText() }));
+    await win.keyboard.press('Alt+ArrowDown');
+    ok('E160 Alt+↓：往下換回來、游標還在那行', await waitFor(async () => await order([mdA, mdB]) && (await focusRoot()) === mdB), JSON.stringify({ roots: await roots(), focus: await focusRoot() }));
+
+    await win.fill('#mdQ', 'readme');   // 兩個都有 README，兩個都還在
+    await waitFor(async () => !(await mdKeys()).includes(pA('long.md')) && same(await roots(), [mdA, mdB]));
+    await rootRow(mdB).locator('.nlName').focus();
+    await win.keyboard.press('Alt+ArrowUp');
+    ok('E160 找文件有字時 Alt+↑：不搬、提示先清掉找文件的字', await waitFor(async () => (await toastText()).includes('先清掉「找文件」的字')) && await order([mdA, mdB]),
+      JSON.stringify({ roots: await roots(), toast: await toastText() }));
+    await win.fill('#mdQ', '');
+    await waitFor(async () => (await mdKeys()).includes(pA('long.md')));
+    }
     const tabs1 = await mdTabs();
     await win.reload();
     ok('E82 重新載入：還是 MD 檢視；開著的頁籤、正在看的、展開的資料夾、釘的資料夾照舊',

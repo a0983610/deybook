@@ -118,6 +118,13 @@ function setupIpc({ win, mdRoots, setMdRoots, pickMdDir, timesOf, openOut, sys }
     return { dir };
   });
   ipcMain.handle('md:remove', (_, dir) => setMdRoots(mdRoots().filter(r => r !== dir)));   // 不釘了：檔案不動
+  // 調順序（D210）：第 i 個（要是 dir，對不上是畫面的清單舊了，同常用的 launch:move）搬到第 to 個
+  ipcMain.handle('md:move', (_, i, dir, to) => {
+    const list = [...mdRoots()];
+    if (list[i] !== dir || !Number.isInteger(to) || to < 0 || to >= list.length) throw new Error(L('釘住的資料夾變了，請再按一次'));
+    list.splice(to, 0, ...list.splice(i, 1));
+    setMdRoots(list);
+  });
   /* 讀一份：.md 回 { html }（轉好的）；.html 回 { url }（docview 網址，帶修改時間和大小——檔案改了網址才變，iframe 才重新載入，D122）。
      這個網址記成 docAllowed：iframe 只准載入這一個，裡面點連結換頁的都攔下來（docNav） */
   let docAllowed = null;
