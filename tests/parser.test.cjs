@@ -1531,16 +1531,20 @@ async function run() {
     mkSkin('s-many', { background: [{ image: 'bg.png', opacity: 0.4, position: 'top-left', size: 20 }, { image: 'e.png' }] });
     mkSkin('t-manybad', { background: [{ image: 'bg.png' }, { image: 'bg.png', position: 'middle' }] });
     mkSkin('u-emptyarr', { background: [] });
+    // 拖過的位置 x、y（D211）：鋪滿時只寫 y、不鋪滿兩個都寫；不對的（超過 100、不是數字）
+    mkSkin('v-xy', { background: [{ image: 'bg.png', y: 0 }, { image: 'e.png', position: 'top', size: 20, x: 12.5, y: 100 }] });
+    mkSkin('w-xybad', { background: { image: 'bg.png', x: 101 } });
+    mkSkin('x-xytype', { background: [{ image: 'bg.png' }, { image: 'bg.png', y: '50' }] });
     fs.writeFileSync(path.join(root, '不是資料夾.txt'), 'x');
     const s0 = skins.scan(root, appV, null);
     const st = (list, folder) => { const x = list.find(e => e.folder === folder); return x ? [x.state, x.reason] : null; };
     check('S1 照資料夾名稱排，檔案不算', s0.map(x => x.folder),
       ['a-both', 'b-bg', 'c-empty', 'd-new', 'e-nopkg', 'f-none', 'g-missing', 'h-outside', 'i-type', 'j-opacity', 'k-dup', 'l-noimage', 'm-dir', 'n-mime', 'p-place', 'q-pos', 'r-size',
-        's-many', 't-manybad', 'u-emptyarr']);
+        's-many', 't-manybad', 'u-emptyarr', 'v-xy', 'w-xybad', 'x-xytype']);
     const a = s0[0];
-    check('S1 兩種都有：未啟用；名稱、版本、有哪些、圖檔、opacity 照 package.json，沒寫位置是鋪滿；一張寫物件讀進來也是陣列',
+    check('S1 兩種都有：未啟用；名稱、版本、有哪些、圖檔、opacity 照 package.json，沒寫位置是鋪滿、x y 是 null；一張寫物件讀進來也是陣列',
       [a.state, a.reason, a.name, a.displayName, a.version, a.parts, a.background, a.empty],
-      ['disabled', '', 'a-both', '兩種都有', '1.0.0', ['背景圖', '空白時的插圖'], [{ file: path.join(root, 'a-both', 'bg.png'), opacity: 0.3, position: 'cover', size: 30 }], { file: path.join(root, 'a-both', 'e.png') }]);
+      ['disabled', '', 'a-both', '兩種都有', '1.0.0', ['背景圖', '空白時的插圖'], [{ file: path.join(root, 'a-both', 'bg.png'), opacity: 0.3, position: 'cover', size: 30, x: null, y: null }], { file: path.join(root, 'a-both', 'e.png') }]);
     check('S1 只有背景圖：opacity 沒寫用預設；只有插圖：沒有背景圖',
       [s0[1].state, s0[1].parts, s0[1].background[0].opacity, s0[1].empty, s0[2].state, s0[2].parts, s0[2].background],
       ['disabled', ['背景圖'], 0.12, null, 'disabled', ['空白時的插圖'], null]);
@@ -1549,9 +1553,12 @@ async function run() {
     const sm = s0.find(x => x.folder === 's-many');
     check('S1 背景圖好幾張：照順序、各自的欄位、有哪些寫幾張（D067）', [sm.state, sm.parts, sm.background.map(b => [path.basename(b.file), b.opacity, b.position, b.size])],
       ['disabled', ['背景圖 2 張'], [['bg.png', 0.4, 'top-left', 20], ['e.png', 0.12, 'cover', 30]]]);
+    const xy = s0.find(x => x.folder === 'v-xy');
+    check('S1 拖過的位置 x、y 照 package.json，只寫一個的另一個是 null（D211）', [xy.state, xy.background.map(b => [b.position, b.size, b.x, b.y])],
+      ['disabled', [['cover', 30, null, 0], ['top', 20, 12.5, 100]]]);
     ok('S1 版本不合：寫要哪一版、現在哪一版', st(s0, 'd-new')[0] === 'incompatible' && st(s0, 'd-new')[1].includes(appV), JSON.stringify(st(s0, 'd-new')));
     check('S1 壞掉的：每一種寫原因',
-      ['e-nopkg', 'f-none', 'g-missing', 'h-outside', 'i-type', 'j-opacity', 'k-dup', 'l-noimage', 'm-dir', 'q-pos', 'r-size', 't-manybad', 'u-emptyarr'].map(f => st(s0, f)),
+      ['e-nopkg', 'f-none', 'g-missing', 'h-outside', 'i-type', 'j-opacity', 'k-dup', 'l-noimage', 'm-dir', 'q-pos', 'r-size', 't-manybad', 'u-emptyarr', 'w-xybad', 'x-xytype'].map(f => st(s0, f)),
       [['broken', '沒有 package.json'], ['broken', 'package.json 的 contributes.skin 沒有 background 也沒有 empty'], ['broken', '找不到圖檔 nothere.png'],
         ['broken', '圖檔要放在外觀包的資料夾裡：../a-both/e.png'], ['broken', '圖檔要是 png、jpg、gif、webp、svg：e.bmp'],
         ['broken', 'contributes.skin.background.opacity 要是 0～1 之間的數字，例如 0.12'], ['broken', 'name 跟資料夾「a-both」的外觀包重複'],
@@ -1559,16 +1566,19 @@ async function run() {
         ['broken', 'contributes.skin.background.position 要是 cover、top-left、top、top-right、left、center、right、bottom-left、bottom、bottom-right 其中一個'],
         ['broken', 'contributes.skin.background.size 要是 1～100 之間的數字（佔畫面寬幾 %），例如 30'],
         ['broken', 'contributes.skin.background[1].position 要是 cover、top-left、top、top-right、left、center、right、bottom-left、bottom、bottom-right 其中一個'],
-        ['broken', 'contributes.skin.background 是空的陣列，至少要一張']]);
+        ['broken', 'contributes.skin.background 是空的陣列，至少要一張'],
+        ['broken', 'contributes.skin.background.x 要是 0～100 之間的數字（0 靠左／上、100 靠右／下），例如 50'],
+        ['broken', 'contributes.skin.background[1].y 要是 0～100 之間的數字（0 靠左／上、100 靠右／下），例如 50']]);
     const s1 = skins.scan(root, appV, 'c-empty');
     check('S1 啟用的那個：只有它是已啟用', s1.filter(x => x.state === 'enabled').map(x => x.folder), ['c-empty']);
     check('S1 啟用的那個壞掉了：照樣是壞掉、沒有已啟用的', skins.scan(root, appV, 'g-missing').filter(x => x.state === 'enabled').length, 0);
     check('S1 資料夾還沒有：空的', skins.scan(path.join(root, '沒有'), appV, null), []);
     const b64 = 'base64,' + PNG.toString('base64');
     check('S2 讀圖：data: 網址、opacity、位置、大小，背景圖是陣列；沒有的那種是 null', [skins.load(a), skins.load(s0[2]), skins.load(pp).background[0].position],
-      [{ background: [{ url: 'data:image/png;' + b64, opacity: 0.3, position: 'cover', size: 30 }], empty: { url: 'data:image/png;' + b64 } },
+      [{ background: [{ url: 'data:image/png;' + b64, opacity: 0.3, position: 'cover', size: 30, x: null, y: null }], empty: { url: 'data:image/png;' + b64 } },
         { background: null, empty: { url: 'data:image/png;' + b64 } }, 'bottom-right']);
     check('S2 背景圖好幾張：照順序一張一個（D067）', skins.load(sm).background.map(b => [b.opacity, b.position, b.size]), [[0.4, 'top-left', 20], [0.12, 'cover', 30]]);
+    check('S2 拖過的位置 x、y 也給畫面（D211）', skins.load(xy).background.map(b => [b.x, b.y]), [[null, 0], [12.5, 100]]);
     const n = skins.load(s0.find(x => x.folder === 'n-mime'));
     check('S2 照副檔名給類型（大寫也認得）', [n.background[0].url.slice(0, 22), n.empty.url.slice(0, 26)], ['data:image/jpeg;base64', 'data:image/svg+xml;base64,']);
 
@@ -1600,6 +1610,14 @@ async function run() {
       [JSON.parse(fs.readFileSync(path.join(mkRoot, n5, 'package.json'), 'utf8')).contributes.skin, k5.state, k5.parts, k5.background.map(b => path.basename(b.file))],
       [{ background: [{ image: 'background.png', opacity: 0.3, position: 'top-left', size: 20 }, { image: 'background-2.jpg', opacity: 0.6, position: 'cover' }] },
         'disabled', ['背景圖 2 張'], ['background.png', 'background-2.jpg']]);
+    // 拖過的位置（D211）：有 x、y 才寫（0 也寫），null 不寫；讀回來一樣
+    const n6 = skins.create(mkRoot, appV, { displayName: '拖過', background: [{ url: pngUrl, opacity: 0.12, position: 'cover', size: 30, x: 50, y: 0 },
+      { url: pngUrl, opacity: 0.3, position: 'top-left', size: 20, x: 37.5, y: null }] });
+    check('S4 拖過的位置：有 x、y 才寫進 package.json，讀回來一樣',
+      [JSON.parse(fs.readFileSync(path.join(mkRoot, n6, 'package.json'), 'utf8')).contributes.skin.background,
+        skins.scan(mkRoot, appV, null).find(x => x.name === n6).background.map(b => [b.x, b.y])],
+      [[{ image: 'background.png', opacity: 0.12, position: 'cover', x: 50, y: 0 }, { image: 'background-2.png', opacity: 0.3, position: 'top-left', size: 20, x: 37.5 }],
+        [[50, 0], [37.5, null]]]);
     fs.mkdirSync(path.join(mkRoot, 'zz'));
     fs.writeFileSync(path.join(mkRoot, 'zz', 'package.json'), JSON.stringify({ name: '樹懶', version: '1.0.0', engines: { daybook: '^' + appV }, contributes: { skin: { empty: { image: 'e.png' } } } }));
     fs.writeFileSync(path.join(mkRoot, 'zz', 'e.png'), PNG);
@@ -1613,11 +1631,13 @@ async function run() {
         errOf(() => skins.create(mkRoot, appV, { displayName: 'x', background: [{ url: pngUrl, opacity: 0, position: 'cover', size: 30 }] })),
         errOf(() => skins.create(mkRoot, appV, { displayName: 'x', background: [{ url: pngUrl, opacity: 0.1, position: 'cover', size: 30 }, { url: pngUrl, opacity: 0.1, position: 'top', size: 0 }] })),
         errOf(() => skins.create(mkRoot, appV, { displayName: 'x', background: [] })),
+        errOf(() => skins.create(mkRoot, appV, { displayName: 'x', background: [{ url: pngUrl, opacity: 0.1, position: 'cover', size: 30, x: 50, y: -1 }] })),
         fs.readdirSync(mkRoot).length - before4],
       ['至少要選一張圖：背景圖或空白時的插圖', '圖檔要是 png、jpg、gif、webp、svg', '圖檔要是 png、jpg、gif、webp、svg',
         'contributes.skin.background.position 要是 cover、top-left、top、top-right、left、center、right、bottom-left、bottom、bottom-right 其中一個',
         'contributes.skin.background.opacity 要是 0～1 之間的數字，例如 0.12',
-        'contributes.skin.background[1].size 要是 1～100 之間的數字（佔畫面寬幾 %），例如 30', '至少要選一張圖：背景圖或空白時的插圖', 0]);
+        'contributes.skin.background[1].size 要是 1～100 之間的數字（佔畫面寬幾 %），例如 30', '至少要選一張圖：背景圖或空白時的插圖',
+        'contributes.skin.background.y 要是 0～100 之間的數字（0 靠左／上、100 靠右／下），例如 50', 0]);
   }
   /* 去背（見 開發筆記 D066）：純函式，給 canvas ImageData 那樣的 { data, width, height } */
   {

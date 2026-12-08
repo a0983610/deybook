@@ -6084,10 +6084,37 @@ async function run(tmpRoot) {
       && same(await alphas(bg(1), [[0, 0], [39, 29], [5, 15], [20, 15], [10, 10]]), [0, 0, 0, 255, 255]), JSON.stringify(await alphas(bg(1), [[0, 0], [39, 29], [5, 15], [20, 15], [10, 10]])));
     const cut9 = await thumb(bg(1));
     ok('E49 鋪滿時大小不用調', await w9.isDisabled(bg(1) + ' .mkSize') && (await w9.textContent(bg(1) + ' .mkSizeV')).includes('鋪滿'));
-    await w9.click(bg(1) + ' .mkPos [data-pos="bottom-right"]');
+
+    // 拖小畫面調位置（D211）：圖跟著游標走（CSS 百分比位置：圖移動的 px＝(框－圖)×百分比）。
+    // 40×30 的圖、框照視窗比例（比 4:3 扁）：鋪滿時左右剛好、上下多出來，只能上下拖
+    const dragSel = i => bg(i) + ' .mkDrag';
+    const dragBy = async (i, dx, dy) => {
+      await w9.locator(dragSel(i)).scrollIntoViewIfNeeded();
+      const r = await w9.locator(dragSel(i)).boundingBox();
+      const x = Math.round(r.x + r.width / 2), y = Math.round(r.y + r.height / 2);
+      await w9.mouse.move(x, y);
+      await w9.mouse.down();
+      await w9.mouse.move(x + dx, y + dy, { steps: 5 });
+      await w9.mouse.up();
+    };
+    const dragPos = i => w9.$eval(dragSel(i) + ' .skinLayer', l => l.style.backgroundPosition);
+    const pctOf = s => (/^-?[\d.]+% -?[\d.]+%$/.test(s) ? s.split(' ').map(parseFloat) : [NaN, NaN]);
+    const [dw, dh] = await w9.$eval(dragSel(1), b => [b.clientWidth, b.clientHeight]);
+    const k9 = Math.max(dw / 40, dh / 30), room9 = [dw - 40 * k9, dh - 30 * k9];   // 鋪滿時框比圖多出來的（負的是圖比較大）
+    await dragBy(1, 0, -10);
+    const [cx1, cy1] = pctOf(await dragPos(1));
+    ok('E49 鋪滿時往上拖 10px：圖跟著往上走、露出下面一點（y 變大），左右不動；「鋪滿」還亮著，下面的小畫面跟著',
+      dw / dh > 40 / 30 && cx1 === 50 && cy1 > 50 && Math.abs(room9[1] * (cy1 - 50) / 100 - (-10)) < 0.5
+      && (await w9.getAttribute(bg(1) + ' .mkPos [data-pos="cover"]', 'class')) === 'on'
+      && (await layersOf('#mkScreenBg'))[0].pos === `${cx1}% ${cy1}%` && (await w9.$eval(dragSel(1) + ' .skinLayer', l => l.style.opacity)) === '1',
+      JSON.stringify([dw, dh, room9, await dragPos(1)]));
+    await dragBy(1, 20, -60);
+    ok('E49 拖過頭：到底就停（y 100），左右照樣不動', (await dragPos(1)) === '50% 100%', await dragPos(1));
+
+    await w9.click(bg(1) + ' .mkPos [data-pos="bottom-right"]');   // 按位置的按鈕：拖過的不要了
     await slide(bg(1) + ' .mkSize', 40);
     await slide(bg(1) + ' .mkOpacity', 50);
-    const L1 = { image: `url("${cut9}")`, pos: 'right bottom', size: '40% auto', opacity: '0.5' };
+    const L1 = { image: `url("${cut9}")`, pos: '100% 100%', size: '40% auto', opacity: '0.5' };
     ok('E49 小畫面預覽：右下角、40%、50%、放的是去背的圖', await waitFor(async () => same(await layersOf('#mkScreenBg'), [L1]))
       && !(await w9.isDisabled(bg(1) + ' .mkSize')) && (await w9.textContent(bg(1) + ' .mkSizeV')) === '畫面寬的 40%' && (await w9.textContent(bg(1) + ' .mkOpacityV')) === '50%'
       && (await w9.getAttribute(bg(1) + ' .mkPos [data-pos="bottom-right"]', 'class')) === 'on', JSON.stringify((await layersOf('#mkScreenBg')).map(l => ({ ...l, image: '' }))));
@@ -6098,7 +6125,13 @@ async function run(tmpRoot) {
     await w9.click(bg(2) + ' .mkPos [data-pos="top-left"]');
     await slide(bg(2) + ' .mkSize', 20);
     await slide(bg(2) + ' .mkOpacity', 80);
-    const L2 = { image: `url("${url9}")`, pos: 'left top', size: '20% auto', opacity: '0.8' };
+    // 不鋪滿的拖到任何地方（D211）：圖是框寬的 20%（40×30 → 寬 0.2 框、高 0.15 框），從左上往右下拖 30、10 px，圖跟著走；九個位置都不亮
+    await dragBy(2, 30, 10);
+    const [x2, y2] = pctOf(await dragPos(2));
+    ok('E49 不鋪滿時拖：圖跟著游標往右下走 30、10 px，九個位置、鋪滿都不亮',
+      Math.abs((dw - dw * 0.2) * x2 / 100 - 30) < 0.5 && Math.abs((dh - dw * 0.15) * y2 / 100 - 10) < 0.5
+      && (await w9.$$(bg(2) + ' .mkPos button.on')).length === 0, JSON.stringify([dw, dh, x2, y2]));
+    const L2 = { image: `url("${url9}")`, pos: `${x2}% ${y2}%`, size: '20% auto', opacity: '0.8' };
     ok('E49 第二張：「第 2 張」、沒勾去背、自己的位置大小濃淡，第一張不變，小畫面兩層照順序',
       await waitFor(async () => same(await layersOf('#mkScreenBg'), [L1, L2])) && (await w9.textContent(bg(2) + ' .mkNo')) === '第 2 張'
       && !(await w9.isChecked(bg(2) + ' .mkCut')) && (await w9.getAttribute(bg(1) + ' .mkPos [data-pos="bottom-right"]', 'class')) === 'on'
@@ -6115,10 +6148,10 @@ async function run(tmpRoot) {
       && JSON.parse(fs.readFileSync(path.join(ud9, 'settings.json'), 'utf8')).skin === '測試外觀', await w9.textContent('#toast'));
     ok('E61 建好之後外觀頁的摘要跟著變', (await w9.textContent('#skinSum')) === '已裝 1 個、用的是「測試外觀」', await w9.textContent('#skinSum'));
     const pkg9 = JSON.parse(readN(path.join(dir9, 'package.json')) || 'null');
-    ok('E49 資料夾裡：package.json 照設定寫（背景圖是兩張的陣列）、第一張是去背的、第二張和插圖是原檔',
+    ok('E49 資料夾裡：package.json 照設定寫（背景圖是兩張的陣列、拖過的第二張有 x y）、第一張是去背的、第二張和插圖是原檔',
       pkg9 && pkg9.name === '測試外觀' && pkg9.displayName === '測試外觀'
       && same(pkg9.contributes.skin, { background: [{ image: 'background.png', opacity: 0.5, position: 'bottom-right', size: 40 },
-        { image: 'background-2.png', opacity: 0.8, position: 'top-left', size: 20 }], empty: { image: 'empty.png' } })
+        { image: 'background-2.png', opacity: 0.8, position: 'top-left', size: 20, x: x2, y: y2 }], empty: { image: 'empty.png' } })
       && 'data:image/png;base64,' + fs.readFileSync(path.join(dir9, 'background.png')).toString('base64') === cut9
       && fs.readFileSync(path.join(dir9, 'background-2.png')).equals(png9) && fs.readFileSync(path.join(dir9, 'empty.png')).equals(png9), JSON.stringify(pkg9));
     ok('E49 背景圖換上：兩層照順序、各自的位置大小濃淡', await waitFor(async () => !(await w9.$eval('#skinBg', e => e.hidden)) && same(await layersOf('#skinBg'), [L1, L2])),

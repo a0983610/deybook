@@ -920,8 +920,8 @@ body[data-resizing="row"] * { cursor: row-resize !important; }
   z-index: 5;
   pointer-events: none;
 }
-/* 一張背景圖一層（D067），濃淡、位置、大小由 app.js 照外觀包設（placeBg，D066）；「用圖檔做一個」的小畫面預覽用同一套。黑暗模式整疊一起調暗 */
-#skinBg, #mkScreenBg { filter: var(--skin-filter); }
+/* 一張背景圖一層（D067），濃淡、位置、大小由 app.js 照外觀包設（placeBg，D066）；「用圖檔做一個」的小畫面預覽、每張拖的小畫面（D211）用同一套。黑暗模式整疊一起調暗 */
+#skinBg, #mkScreenBg, #mk .mkDrag .skinLayer { filter: var(--skin-filter); }
 .skinLayer { position: absolute; inset: 0; background: center / cover no-repeat; }
 
 /* 新增表單：固定在最下面 */
@@ -1207,8 +1207,10 @@ kbd {
   border: 1px solid var(--line);
   background: repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 0 / 16px 16px;
 }
-#mkScreen { position: relative; width: 200px; overflow: hidden; border: 1px solid var(--line); background: var(--bg); }
+#mkScreen, #mk .mkDrag { position: relative; width: 200px; overflow: hidden; border: 1px solid var(--line); background: var(--bg); }
 #mkScreenBg { position: absolute; inset: 0; }
+#mk .mkDrag { flex: none; cursor: grab; }   /* 拖這張調位置（D211） */
+#mk .mkDrag.dragging { cursor: grabbing; }
 #mk .mkPos { display: flex; align-items: center; gap: 8px; }
 #mk .mkPos button { padding: 0 8px; border: 1px solid var(--line); border-radius: 3px; background: var(--bg); color: var(--text); font: inherit; cursor: pointer; }
 #mk .mkPos .mkGrid { display: grid; grid-template-columns: repeat(3, 28px); gap: 2px; }

@@ -32,11 +32,15 @@ function imageFile(dir, key, image) {
   return file;
 }
 
-/* 背景圖的 opacity、position、size：沒寫（null）都可以，寫了就要對。key 是錯誤訊息裡寫的位置：background 或 background[1]（好幾張時，D067） */
-function checkBackground(key, o, p, s) {
+/* 背景圖的 opacity、position、size、x、y：沒寫（null）都可以，寫了就要對。key 是錯誤訊息裡寫的位置：background 或 background[1]（好幾張時，D067）。
+   x、y（D211）：「用圖檔做一個」拖小畫面調的位置，0 靠左／上、100 靠右／下；寫了就不照 position 的九個位置放，鋪滿時是露出圖的哪一段 */
+function checkBackground(key, o, p, s, x, y) {
   if (o != null && !(typeof o === 'number' && o > 0 && o <= 1)) throw new Error(L('contributes.skin.{key}.opacity 要是 0～1 之間的數字，例如 0.12', { key }));
   if (p != null && !POSITIONS.includes(p)) throw new Error(L('contributes.skin.{key}.position 要是 {list} 其中一個', { key, list: listJoin(POSITIONS) }));
   if (s != null && !(typeof s === 'number' && s >= 1 && s <= 100)) throw new Error(L('contributes.skin.{key}.size 要是 1～100 之間的數字（佔畫面寬幾 %），例如 30', { key }));
+  for (const [axis, v] of [['x', x], ['y', y]]) {
+    if (v != null && !(typeof v === 'number' && v >= 0 && v <= 100)) throw new Error(L('contributes.skin.{key}.{axis} 要是 0～100 之間的數字（0 靠左／上、100 靠右／下），例如 50', { key, axis }));
+  }
 }
 
 /* 讀一個外觀包的 package.json；name、version、engines 的規則跟匯入格式擴充一樣（D055）。缺東西就丟錯，寫缺什麼 */
@@ -63,9 +67,9 @@ function readManifest(dir) {
     x.background = list.map((item, i) => {
       const b = item || {};
       const key = many ? `background[${i}]` : 'background';
-      checkBackground(key, b.opacity, b.position, b.size);
+      checkBackground(key, b.opacity, b.position, b.size, b.x, b.y);
       return { file: imageFile(dir, key, b.image), opacity: b.opacity == null ? OPACITY : b.opacity,
-        position: b.position == null ? 'cover' : b.position, size: b.size == null ? SIZE : b.size };
+        position: b.position == null ? 'cover' : b.position, size: b.size == null ? SIZE : b.size, x: b.x == null ? null : b.x, y: b.y == null ? null : b.y };
     });
   }
   if (skin.empty) x.empty = { file: imageFile(dir, 'empty', skin.empty.image) };
@@ -104,10 +108,10 @@ function scan(dir, appVersion, enabled) {
   return list;
 }
 
-/* 啟用的那個外觀包的圖，讀成 data: 網址：{ background: [{ url, opacity, position, size }, …] | null, empty: { url } | null } */
+/* 啟用的那個外觀包的圖，讀成 data: 網址：{ background: [{ url, opacity, position, size, x, y }, …] | null, empty: { url } | null }（x、y 沒寫是 null） */
 const dataUrl = file => `data:${mimeOf(file)};base64,${fs.readFileSync(file).toString('base64')}`;
 const load = x => ({
-  background: x.background && x.background.map(b => ({ url: dataUrl(b.file), opacity: b.opacity, position: b.position, size: b.size })),
+  background: x.background && x.background.map(b => ({ url: dataUrl(b.file), opacity: b.opacity, position: b.position, size: b.size, x: b.x, y: b.y })),
   empty: x.empty && { url: dataUrl(x.empty.file) },
 });
 
@@ -126,8 +130,8 @@ function fromDataUrl(url) {
 }
 
 /* 用圖檔開一個新的外觀包（D066）：跟手寫的一樣是一個資料夾＋圖＋package.json，分享照舊把資料夾給人。
-   spec：{ displayName, background: [{ url, opacity, position, size }, …] | null, empty: { url } | null }，url 是 data: 網址。
-   背景圖一張寫成物件、好幾張寫成陣列（D067），圖存成 background.*、background-2.*…
+   spec：{ displayName, background: [{ url, opacity, position, size, x, y }, …] | null, empty: { url } | null }，url 是 data: 網址。
+   背景圖一張寫成物件、好幾張寫成陣列（D067），圖存成 background.*、background-2.*…；x、y 拖過才有（D211），沒拖過不寫
    資料夾名稱＝名稱拿掉 Windows 不能用的字；已經有這個資料夾、或別的外觀包的 name 是它，就接「 (2)」「 (3)」…
    name 就用資料夾名稱。回傳 name */
 function create(dir, appVersion, spec) {
@@ -137,12 +141,14 @@ function create(dir, appVersion, spec) {
   const files = [];
   const skin = {};
   const list = bgs.map((b, i) => {
-    checkBackground(bgs.length > 1 ? `background[${i}]` : 'background', b.opacity, b.position, b.size);
+    checkBackground(bgs.length > 1 ? `background[${i}]` : 'background', b.opacity, b.position, b.size, b.x, b.y);
     const img = fromDataUrl(b.url);
     const image = `background${i ? '-' + (i + 1) : ''}.${img.ext}`;
     files.push([image, img.data]);
     const o = { image, opacity: b.opacity == null ? OPACITY : b.opacity, position: b.position || 'cover' };
     if (o.position !== 'cover') o.size = b.size == null ? SIZE : b.size;
+    if (b.x != null) o.x = b.x;
+    if (b.y != null) o.y = b.y;
     return o;
   });
   if (list.length) skin.background = list.length === 1 ? list[0] : list;

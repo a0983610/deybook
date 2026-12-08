@@ -4882,14 +4882,17 @@ const { close: closeExtList } = packList({
    空白時的插圖放在「這天還沒有處理過的事」「沒有待處理的事」上面（emptyBox）。
    外觀包的名稱是別人的 package.json 寫的，一律放 textContent ---------- */
 /* 背景圖放哪（D066）：cover 鋪滿（style.css 的預設），其他九個照 size（佔畫面寬幾 %）放在那個位置。
-   一張一層（D067：每張的濃淡不一樣，要分開的元素才做得到），後面的疊在上面。真的背景圖、「用圖檔做一個」的小畫面預覽共用 */
-const BG_POS = { 'top-left': 'left top', top: 'center top', 'top-right': 'right top', left: 'left center', center: 'center center',
-  right: 'right center', 'bottom-left': 'left bottom', bottom: 'center bottom', 'bottom-right': 'right bottom' };
+   一張一層（D067：每張的濃淡不一樣，要分開的元素才做得到），後面的疊在上面。真的背景圖、「用圖檔做一個」的小畫面預覽共用。
+   位置一律寫成 CSS 的百分比（x% y%：圖的 x% 那點對齊框的 x% 那點），九個位置就是 0／50／100；拖過的（D211）照它的 x、y，鋪滿沒拖過是正中間 */
+const BG_POS = { 'top-left': [0, 0], top: [50, 0], 'top-right': [100, 0], left: [0, 50], center: [50, 50],
+  right: [100, 50], 'bottom-left': [0, 100], bottom: [50, 100], 'bottom-right': [100, 100] };
+const bgXY = b => { const [x, y] = BG_POS[b.position] || [50, 50]; return [b.x ?? x, b.y ?? y]; };
 function placeBg(box, b) {
   const cover = !BG_POS[b.position];
+  const [x, y] = bgXY(b);
   box.style.backgroundImage = `url("${b.url}")`;
   box.style.opacity = String(b.opacity);
-  box.style.backgroundPosition = cover ? '' : BG_POS[b.position];
+  box.style.backgroundPosition = `${x}% ${y}%`;
   box.style.backgroundSize = cover ? '' : `${b.size}% auto`;
 }
 function bgLayers(box, list) {
@@ -4960,7 +4963,8 @@ const { close: closeSkinList } = packList({
 });
 
 /* ---------- 用圖檔做一個外觀包（見 開發筆記 D066、D067）：選圖 → 要的話去背（cutout.js）→ 背景圖每張各自調濃淡、位置、大小 → 建立並啟用。
-   一張圖一格 { box, name, src: 選的原檔, out: 要存的, job, timer, pos }：沒去背 out 就是原檔（照原樣存、不重新編碼，gif 會動的照樣會動），去背是 png。
+   一張圖一格 { box, name, src: 選的原檔, out: 要存的, job, timer, pos, x, y }：沒去背 out 就是原檔（照原樣存、不重新編碼，gif 會動的照樣會動），去背是 png。
+   x、y 是在那格的小畫面上拖過的位置（D211），沒拖過是 null（照 pos）；按位置的按鈕就回到 null。
    背景圖可以好幾張（mk.bgs，照順序、後面的疊在上面，格子照 #mkBgTpl 一張開一個）；空白時的插圖一張（mk.empty，格子固定在頁面上） ---------- */
 const mk = { bgs: [], empty: null };
 const CAN_CUT = /^data:image\/(png|jpeg|webp);/;   // gif（只會拿到第一格）、svg（向量圖）不去背
@@ -4968,20 +4972,29 @@ const mkQ = (s, sel) => s.box.querySelector(sel);
 const mkEmptyBox = () => $('mk').querySelector('.mkPart[data-part="empty"]');
 const slotOf = box => (box.dataset.part === 'empty' ? mk.empty : mk.bgs.find(s => s.box === box));
 const mkAlive = s => s === mk.empty || mk.bgs.includes(s);
-const mkBgOf = s => ({ url: s.out, opacity: Number(mkQ(s,'.mkOpacity').value) / 100, position: s.pos, size: Number(mkQ(s,'.mkSize').value) });
+const mkBgOf = s => ({ url: s.out, opacity: Number(mkQ(s,'.mkOpacity').value) / 100, position: s.pos, size: Number(mkQ(s,'.mkSize').value), x: s.x, y: s.y });
 
 /* 小畫面預覽、數字、按鈕狀態跟著目前的設定 */
 function mkPreview() {
   bgLayers($('mkScreenBg'), mk.bgs.map(mkBgOf));
   $('mkScreenRow').hidden = !mk.bgs.length;
-  $('mkScreen').style.aspectRatio = `${innerWidth} / ${innerHeight}`;   // 跟現在的視窗一樣比例，位置、大小才看得準
+  const ratio = `${innerWidth} / ${innerHeight}`;   // 跟現在的視窗一樣比例，位置、大小才看得準
+  $('mkScreen').style.aspectRatio = ratio;
   mk.bgs.forEach((s, i) => {
     mkQ(s,'.mkNo').textContent = L('第 {n} 張', { n: i + 1 });
     mkQ(s,'.mkOpacityV').textContent = `${mkQ(s,'.mkOpacity').value}%`;
     const cover = s.pos === 'cover';
     mkQ(s,'.mkSize').disabled = cover;
     mkQ(s,'.mkSizeV').textContent = cover ? L('鋪滿時不用調') : L('畫面寬的 {n}%', { n: mkQ(s,'.mkSize').value });
-    for (const b of s.box.querySelectorAll('.mkPos button')) b.classList.toggle('on', b.dataset.pos === s.pos);
+    // 九個位置：拖到不在那九點上就都不亮（D211）
+    const b = mkBgOf(s), [x, y] = bgXY(b);
+    for (const p of s.box.querySelectorAll('.mkPos button')) {
+      const at = BG_POS[p.dataset.pos];
+      p.classList.toggle('on', at ? !cover && at[0] === x && at[1] === y : cover);
+    }
+    // 這張自己拖的小畫面（D211）：只放這一張、不調淡，看得清楚拖到哪
+    mkQ(s,'.mkDrag').style.aspectRatio = ratio;
+    placeBg(mkQ(s,'.mkDrag .skinLayer'), { ...b, opacity: 1 });
   });
   for (const box of $('mk').querySelectorAll('.mkPart')) {
     box.querySelector('.mkTolBox').classList.toggle('off', !box.querySelector('.mkCut').checked);
@@ -5023,7 +5036,7 @@ async function mkPick(kind) {
   if (kind === 'empty') {
     s = mk.empty = { box: mkEmptyBox() };
   } else {
-    s = { box: $('mkBgTpl').content.firstElementChild.cloneNode(true), pos: 'cover' };
+    s = { box: $('mkBgTpl').content.firstElementChild.cloneNode(true), pos: 'cover', x: null, y: null };
     mk.bgs.push(s);
     $('mkBgList').append(s.box);
   }
@@ -5073,7 +5086,7 @@ $('mk').addEventListener('click', e => {
   if (e.target.closest('.mkPick')) return act(() => mkPick('empty'));   // 只有插圖那格有「選圖…」
   if (e.target.closest('.mkDrop')) return s && mkDrop(s);
   const p = e.target.closest('.mkPos button');
-  if (p && s) { s.pos = p.dataset.pos; return mkPreview(); }
+  if (p && s) { s.pos = p.dataset.pos; s.x = s.y = null; return mkPreview(); }   // 拖過的位置不要了（D211）
   if (e.target.closest('#mkCreate')) return act(mkCreate);
 });
 $('mk').addEventListener('input', e => {
@@ -5083,6 +5096,33 @@ $('mk').addEventListener('input', e => {
   if (!s) return;
   clearTimeout(s.timer);
   s.timer = setTimeout(() => act(() => mkProcess(s)), e.target.matches('.mkTol') ? 150 : 0);   // 拖滑桿停一下才重算
+});
+/* 在那張的小畫面上拖，調位置（見 開發筆記 D211）：圖跟著游標走，拖到哪就是哪（x、y）。
+   CSS 的百分比位置是「圖的 x% 對齊框的 x%」，圖在框裡能跑的距離＝框減圖（鋪滿時圖比框大，是負的），拖 d px 就是 d ÷ 那段距離 × 100%；
+   那個方向圖跟框一樣大（例如鋪滿時長圖的左右）就不動。只到 0～100：不會拖出框外，鋪滿時也不會露出底。圖的大小拿縮圖的（去背的跟原檔一樣大） */
+$('mk').addEventListener('pointerdown', e => {
+  const box = e.target.closest('.mkDrag');
+  const s = box && slotOf(box.closest('.mkPart'));
+  const t = s && mkQ(s,'.mkThumb');
+  if (!s || e.button !== 0 || !t.naturalWidth || !t.naturalHeight) return;
+  e.preventDefault();
+  const W = box.clientWidth, H = box.clientHeight;
+  const k = s.pos === 'cover' ? Math.max(W / t.naturalWidth, H / t.naturalHeight) : W * Number(mkQ(s,'.mkSize').value) / 100 / t.naturalWidth;
+  const room = [W - t.naturalWidth * k, H - t.naturalHeight * k];
+  const [x0, y0] = bgXY(mkBgOf(s));
+  const to = (v0, d, r) => (Math.abs(r) < 1 ? v0 : Math.round(Math.min(100, Math.max(0, v0 + d / r * 100)) * 10) / 10);   // 留一位小數：大圖鋪滿時 1% 可能有幾十 px
+  const onMove = ev => {
+    s.x = to(x0, ev.clientX - e.clientX, room[0]);
+    s.y = to(y0, ev.clientY - e.clientY, room[1]);
+    mkPreview();
+  };
+  box.setPointerCapture(e.pointerId);   // 拖到框外面也收得到（同拉分隔線 sash）
+  box.classList.add('dragging');
+  box.addEventListener('pointermove', onMove);
+  box.addEventListener('lostpointercapture', () => {   // 放開、或被系統打斷都會到這裡
+    box.removeEventListener('pointermove', onMove);
+    box.classList.remove('dragging');
+  }, { once: true });
 });
 
 /* ---------- 語言（見 開發筆記 D131）：齒輪「設定」的「語言」。介面用哪個語言（內建的繁體中文＋語言檔資料夾裡的），選了馬上換、畫面重新載入；
