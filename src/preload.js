@@ -134,6 +134,10 @@ contextBridge.exposeInMainWorld('daybook', {
   // 「用圖檔做一個」（D066、D067）：選圖 { name, url }（取消回 null）；建立並啟用 { displayName, background: [{ url, opacity, position, size }, …] | null, empty: { url } | null }，回傳 { name, dir, skins }
   skinPick: () => ipcRenderer.invoke('skin:pick'),
   skinCreate: spec => ipcRenderer.invoke('skin:create', spec),
+  // 編輯（D213）：載進表單 { folder, displayName, background: [{ file, url, opacity, position, size, x, y, zoom }, …] | null, empty: { file, url } | null }；
+  // 存回去（spec 同 skinCreate），回傳新的清單 { dir, skins }
+  skinEdit: folder => ipcRenderer.invoke('skin:edit', folder),
+  skinSave: (folder, spec) => ipcRenderer.invoke('skin:save', folder, spec),
   // 「語言」頁（見 開發筆記 D131）：{ dir, current（null 是繁體中文）, packs: [{ id, name, lang, done, missing, total, state, reason }] }
   langList: () => ipcRenderer.invoke('lang:list'),
   setLang: id => ipcRenderer.invoke('lang:set', id),   // 換好畫面自己重新載入

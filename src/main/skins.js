@@ -4,6 +4,7 @@
    - scan：只讀 package.json、看圖檔在不在；每次要用時重讀，丟進去就有、不用重開（同匯入格式擴充，D055）
    - load：啟用的那個的圖讀成 data: 網址給畫面（檔案只在主程序讀，D002）
    - readImage、create：「外觀」頁的「用圖檔做一個」選圖、開新的外觀包（D066）
+   - editData、save：「管理外觀包…」的「編輯」，把做好的載進那個表單、存回去（D213）
    ============================================================ */
 'use strict';
 const fs = require('fs');
@@ -137,13 +138,12 @@ function fromDataUrl(url) {
   return { ext, data: Buffer.from(m[2], 'base64') };
 }
 
-/* 用圖檔開一個新的外觀包（D066）：跟手寫的一樣是一個資料夾＋圖＋package.json，分享照舊把資料夾給人。
+/* 「用圖檔做一個」的表單 → 要寫的東西（建新的 create、改做好的 save 共用，D213）。
    spec：{ displayName, background: [{ url, opacity, zoom, x, y }, …] | null, empty: { url } | null }，url 是 data: 網址。
    背景圖一張寫成物件、好幾張寫成陣列（D067），圖存成 background.*、background-2.*…；
-   大小一律寫 zoom（鋪滿的幾 %，D212，不寫 position、size）；x、y 拖過才有（D211），沒拖過不寫
-   資料夾名稱＝名稱拿掉 Windows 不能用的字；已經有這個資料夾、或別的外觀包的 name 是它，就接「 (2)」「 (3)」…
-   name 就用資料夾名稱。回傳 name */
-function create(dir, appVersion, spec) {
+   大小一律寫 zoom（鋪滿的幾 %，D212，不寫 position、size）；x、y 拖過才有（D211），沒拖過不寫。
+   不對就丟錯（還沒動到任何檔案）。回 { title, skin: package.json 的 contributes.skin, files: [[檔名, 內容], …] } */
+function build(spec) {
   const title = String(spec.displayName || '').trim() || L('我的外觀');
   const bgs = spec.background || [];
   if (!bgs.length && !spec.empty) throw new Error(L('至少要選一張圖：背景圖或空白時的插圖'));
@@ -165,6 +165,14 @@ function create(dir, appVersion, spec) {
     files.push([`empty.${img.ext}`, img.data]);
     skin.empty = { image: `empty.${img.ext}` };
   }
+  return { title, skin, files };
+}
+
+/* 用圖檔開一個新的外觀包（D066）：跟手寫的一樣是一個資料夾＋圖＋package.json，分享照舊把資料夾給人。spec 見 build。
+   資料夾名稱＝名稱拿掉 Windows 不能用的字；已經有這個資料夾、或別的外觀包的 name 是它，就接「 (2)」「 (3)」…
+   name 就用資料夾名稱。回傳 name */
+function create(dir, appVersion, spec) {
+  const { title, skin, files } = build(spec);
   const base = title.replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/[. ]+$/, '').trim() || L('我的外觀');
   const names = new Set(scan(dir, appVersion, null).map(x => x.name));
   let folder = base;
@@ -176,6 +184,34 @@ function create(dir, appVersion, spec) {
     name: folder, displayName: title, version: '1.0.0', engines: { daybook: '^' + appVersion }, contributes: { skin },
   }, null, 2) + '\n');
   return folder;
+}
+
+/* 改做好的外觀包（見 開發筆記 D213）：x 是 scan 讀到的那一個。
+   editData：載進「用圖檔做一個」的表單用——load 的圖和欄位，加上 folder、displayName、每張圖的檔名（表單上顯示）。
+   手寫的舊寫法（position、size）照原樣給，換成 zoom 由畫面照視窗大小算 */
+function editData(x) {
+  const d = load(x);
+  return { folder: x.folder, displayName: x.displayName,
+    background: d.background && d.background.map((b, i) => ({ ...b, file: path.basename(x.background[i].file) })),
+    empty: d.empty && { ...d.empty, file: path.basename(x.empty.file) } };
+}
+/* 存回去：照「用圖檔做一個」的寫法（build）蓋掉原本的圖和 contributes.skin。資料夾、name、version、package.json 其他欄位不動（name 不動，啟用的照樣啟用）；
+   displayName 換成表單的名稱、engines 換成現在的版本（寫了 zoom，舊版 daybook 看不懂）。
+   原本用的圖這次沒用到、或要被內容不一樣的蓋掉，先丟資源回收筒（trash，main 給 sys.trash）再寫：改錯了救得回來。表單不對的話 build 先丟錯，一個檔都不動 */
+async function save(dir, appVersion, x, spec, trash) {
+  const { title, skin, files } = build(spec);
+  const d = path.join(dir, x.folder);
+  const pkg = JSON.parse(fs.readFileSync(path.join(d, 'package.json'), 'utf8').replace(/^﻿/, ''));   // 記事本存的會帶 BOM
+  const old = new Set([...(x.background || []).map(b => b.file), ...(x.empty ? [x.empty.file] : [])]);   // 兩張用同一個檔只丟一次
+  for (const file of old) {
+    const same = files.find(([f]) => path.join(d, f).toLowerCase() === file.toLowerCase());   // Windows 不分大小寫：Background.PNG 跟 background.png 是同一個檔
+    if (!same || !fs.readFileSync(file).equals(same[1])) await trash(file);
+  }
+  for (const [f, data] of files) fs.writeFileSync(path.join(d, f), data);
+  pkg.displayName = title;
+  pkg.engines = { ...pkg.engines, daybook: '^' + appVersion };
+  pkg.contributes = { ...pkg.contributes, skin };
+  fs.writeFileSync(path.join(d, 'package.json'), JSON.stringify(pkg, null, 2) + '\n');
 }
 
 /* ---------- 「外觀」頁的 ipcMain handler（D190 從 main.js 搬來）----------
@@ -219,6 +255,18 @@ function setupIpc({ win, skinDir, skinEnabled, setSkinEnabled, scanSkins, argPic
     setSkinEnabled(name);
     return { name, ...skinList() };
   });
+  /* 編輯（見 開發筆記 D213）：載進「用圖檔做一個」的表單、存回去（回新的清單）。用資料夾名稱找；
+     讀得到、版本合的（已啟用、未啟用）才能改，壞掉的讀不出圖、版本不合的可能是新版做的 */
+  const editable = folder => {
+    const x = scanSkins().find(s => s.folder === folder);
+    if (!x || (x.state !== 'enabled' && x.state !== 'disabled')) throw new Error(L('這個外觀包現在不能編輯，關掉外觀再打開看看'));
+    return x;
+  };
+  ipcMain.handle('skin:edit', (_, folder) => editData(editable(folder)));
+  ipcMain.handle('skin:save', async (_, folder, spec) => {
+    await save(skinDir(), app.getVersion(), editable(folder), spec, p => sys.trash(p));
+    return skinList();
+  });
   /* 刪除（見 開發筆記 D073）：整個資料夾丟到資源回收筒，要救回來去那裡還原。壞掉的也能刪。
      用資料夾名稱找（name 重複的壞掉那個跟好的同名），只能刪清單上有的。
      刪的是設定檔記的那個（啟用中、或啟用後壞掉的）就一起停用，免得之後放進同名的又自己啟用；同名的還留著一個就不動 */
@@ -231,4 +279,4 @@ function setupIpc({ win, skinDir, skinEnabled, setSkinEnabled, scanSkins, argPic
   });
 }
 
-module.exports = { scan, load, readImage, create, setupIpc, EXTS: Object.keys(MIME) };
+module.exports = { scan, load, readImage, create, editData, save, setupIpc, EXTS: Object.keys(MIME) };

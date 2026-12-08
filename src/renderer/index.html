@@ -904,6 +904,8 @@
       <h3>用圖檔做一個</h3>
       <p class="filesLead">選圖、調好按「建立並啟用」，外觀包的資料夾和 package.json 會自動做好、放進外觀包資料夾。背景圖、插圖選一種就可以。</p>
       <div id="mk">
+        <!-- 正在改做好的外觀包（見 開發筆記 D213）：「管理外觀包…」按「編輯」載進來時才出現，字由 app.js 寫；「建立並啟用」變「存檔」、旁邊多「取消編輯」 -->
+        <p id="mkEditing" hidden></p>
         <div class="mkRow"><span class="mkLabel">名稱</span><input id="mkName" value="我的外觀" maxlength="40" spellcheck="false"></div>
         <div class="mkBgs">
           <div class="mkRow"><span class="mkLabel">背景圖</span><button id="mkBgAdd" class="openBtn" type="button">選圖…</button><span class="mkHint">可以好幾張，各自選位置、大小、濃淡；後面加的疊在上面</span></div>
@@ -933,7 +935,7 @@
               <span class="mkTolBox">差多少算底色 <input class="mkTol" type="range" min="0" max="128" value="40"> <span class="mkTolV">40</span></span><span class="mkNoCut" hidden>gif、svg 不能去背</span></div>
           </div>
         </div>
-        <button id="mkCreate" class="openBtn" type="button" disabled>建立並啟用</button>
+        <button id="mkCreate" class="openBtn" type="button" disabled>建立並啟用</button><button id="mkEditCancel" class="openBtn" type="button" hidden>取消編輯</button>
       </div>
     </div>
   </div>

@@ -1216,6 +1216,9 @@ kbd {
 #mk .mkFill { padding: 0 8px; border: 1px solid var(--line); border-radius: 3px; background: var(--bg); color: var(--text); font: inherit; cursor: pointer; }
 #mk .mkFill.on { border-color: var(--accent); background: var(--accent-bg); color: var(--accent); }   /* 剛好鋪滿、置中時亮（D212） */
 #mk #mkCreate { margin: 8px 0 0; padding: 2px 10px; font-size: 13px; }   /* 要蓋過 .openBtn 的大小 */
+#mk #mkEditCancel { margin: 8px 0 0 8px; padding: 2px 10px; font-size: 13px; }
+/* 正在改做好的外觀包（D213）：表單最上面一條，跟「鋪滿」亮的顏色一樣，看得出現在是改、不是做新的 */
+#mkEditing { margin: 0 0 6px; padding: 4px 8px; border-radius: 4px; background: var(--accent-bg); color: var(--accent); }
 #aiReply, #langReply {
   box-sizing: border-box;
   width: 100%;

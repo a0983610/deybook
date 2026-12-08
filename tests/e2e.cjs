@@ -6051,7 +6051,9 @@ async function run(tmpRoot) {
   const png9 = makePng(40, 30, (x, y) => (x >= 10 && x < 30 && y >= 10 && y < 20 ? [200, 0, 0, 255] : [255, 255, 255, 255]));
   fs.writeFileSync(img9, png9);
   const url9 = 'data:image/png;base64,' + png9.toString('base64');
-  const app9 = await launch(pw, ['--user-data', ud9, '--pick-image', img9]);
+  const trash9 = path.join(tmpRoot, 'trash9');   // E161：編輯時換掉、拿掉的圖搬到這裡，不丟使用者的資源回收筒（見 開發筆記 D213）
+  fs.mkdirSync(trash9);
+  const app9 = await launch(pw, ['--user-data', ud9, '--pick-image', img9, '--trash-dir', trash9]);
   try {
     const w9 = app9.page;
     const visible = sel => w9.isVisible(sel).catch(() => false);
@@ -6207,6 +6209,100 @@ async function run(tmpRoot) {
       && await fillOn(1) && (await w9.inputValue(bg(1) + ' .mkSize')) === '100' && (await layersOf('#mkScreenBg')).length === 1);
     await w9.click(bg(1) + ' .mkDrop');
     ok('E49 全拿掉：沒有格子、沒有小畫面、不能建立', (await bgCount()) === 0 && !(await visible('#mkScreenRow')) && await w9.isDisabled('#mkCreate'));
+
+    // E161：改做好的外觀包（見 開發筆記 D213）——「管理外觀包…」按「編輯」載進「用圖檔做一個」的表單，按鈕變「存檔」。
+    // 先改上面建好的「測試外觀」（啟用中、兩張背景圖＋插圖）；再放一個手寫的舊寫法（鋪滿、右下 40%）改它
+    const srow9 = f => `#skinTable tr[data-folder="${f}"]`;
+    const openSkins9 = async () => { await w9.click('#skinManage'); await waitFor(() => visible('#skinList')); };
+    const editing = () => w9.evaluate(() => [document.getElementById('mkCreate').textContent, !document.getElementById('mkEditCancel').hidden,
+      document.getElementById('mkEditing').hidden ? '' : document.getElementById('mkEditing').textContent]);
+    const settings9 = () => JSON.parse(fs.readFileSync(path.join(ud9, 'settings.json'), 'utf8'));
+    await openSkins9();
+    ok('E161 清單上能改的有「編輯」（在停用和刪除中間）',
+      same(await w9.$$eval(srow9('測試外觀') + ' .extBtn', bs => bs.filter(b => !b.closest('.extConfirm')).map(b => b.dataset.act)), ['off', 'edit', 'ask']));
+    await w9.click(srow9('測試外觀') + ' [data-act="edit"]');
+    ok('E161 表單是空的就直接載進去：清單那張關掉、名稱、兩格背景圖（寫檔名）、插圖；按鈕變「存檔」、多「取消編輯」、最上面寫在改哪個',
+      await waitFor(async () => (await bgCount()) === 2 && (await w9.inputValue('#mkName')) === '測試外觀') && !(await visible('#skinList'))
+      && same(await editing(), ['存檔', true, '正在改「測試外觀」：改好按「存檔」蓋掉原本的（換掉、拿掉的圖丟到資源回收筒）；按「取消編輯」不存，回到做新的。'])
+      && (await w9.textContent(bg(1) + ' .mkFile')) === 'background.png' && (await w9.textContent(bg(2) + ' .mkFile')) === 'background-2.png'
+      && (await thumb(em)) === url9 && await visible(em + ' .mkBody'), JSON.stringify(await editing()));
+    ok('E161 每張照存的放：第一張去背的、50%、鋪滿的 40%、右下；第二張 80%、20%、拖過的位置；小畫面兩層跟建好時一樣',
+      (await thumb(bg(1))) === cut9 && (await w9.inputValue(bg(1) + ' .mkOpacity')) === '50' && (await w9.inputValue(bg(1) + ' .mkSize')) === '40' && (await dragPos(1)) === '100% 100%'
+      && (await w9.inputValue(bg(2) + ' .mkOpacity')) === '80' && (await w9.inputValue(bg(2) + ' .mkSize')) === '20' && (await dragPos(2)) === `${x2}% ${y2}%`
+      && same(await layersOf('#mkScreenBg'), [L1, L2]), JSON.stringify((await layersOf('#mkScreenBg')).map(l => ({ ...l, image: l.image.slice(0, 30) }))));
+    // 拿掉第二張、第一張調淡、改名稱，存檔
+    await w9.click(bg(2) + ' .mkDrop');
+    await slide(bg(1) + ' .mkOpacity', 30);
+    await w9.fill('#mkName', '改過的外觀');
+    await w9.click('#mkCreate');
+    const pkgNow9 = () => JSON.parse(readN(path.join(dir9, 'package.json')) || 'null');
+    ok('E161 存檔：提示、package.json 照表單寫（name、資料夾、version 不變，displayName 換掉、背景圖剩一張寫成物件）',
+      await waitFor(async () => ((await w9.textContent('#toast')) || '').includes('存好「改過的外觀」了'))
+      && same(pkgNow9().contributes.skin, { background: { image: 'background.png', opacity: 0.3, zoom: 40, x: 100, y: 100 }, empty: { image: 'empty.png' } })
+      && pkgNow9().name === '測試外觀' && pkgNow9().displayName === '改過的外觀' && pkgNow9().version === '1.0.0', JSON.stringify(pkgNow9()));
+    ok('E161 拿掉的第二張丟到資源回收筒（--trash-dir），沒改的第一張（去背的）、插圖留著',
+      same(fs.readdirSync(dir9).sort(), ['background.png', 'empty.png', 'package.json']) && same(fs.readdirSync(trash9), ['background-2.png'])
+      && 'data:image/png;base64,' + fs.readFileSync(path.join(dir9, 'background.png')).toString('base64') === cut9, JSON.stringify([fs.readdirSync(dir9), fs.readdirSync(trash9)]));
+    ok('E161 啟用中的照樣啟用，背景圖馬上換成一層、30%；清單、摘要寫新的名稱；表單清空、回到「建立並啟用」',
+      settings9().skin === '測試外觀' && await waitFor(async () => same((await layersOf('#skinBg')).map(l => [l.pos, l.opacity]), [['100% 100%', '0.3']]))
+      && (await w9.textContent(srow9('測試外觀') + ' th')).startsWith('改過的外觀') && (await w9.textContent('#skinSum')) === '已裝 1 個、用的是「改過的外觀」'
+      && (await bgCount()) === 0 && same(await editing(), ['建立並啟用', false, '']) && (await w9.inputValue('#mkName')) === '我的外觀',
+      JSON.stringify([settings9().skin, await w9.textContent('#skinSum'), await editing()]));
+
+    // 手寫的舊寫法（D066）：鋪滿、右下 size 40（佔畫面寬 40%）；version、description 是手寫的
+    const appV9 = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+    const old9 = path.join(ud9, 'skins', 'old');
+    fs.mkdirSync(old9);
+    fs.writeFileSync(path.join(old9, 'bg.png'), png9);
+    fs.writeFileSync(path.join(old9, 'e.png'), png9);
+    const oldPkg9 = JSON.stringify({ name: 'old', displayName: '舊的', version: '2.3.4', description: '手寫的', engines: { daybook: '^' + appV9 },
+      contributes: { skin: { background: [{ image: 'bg.png', opacity: 0.6 }, { image: 'bg.png', opacity: 0.6, position: 'bottom-right', size: 40 }], empty: { image: 'e.png' } } } });
+    fs.writeFileSync(path.join(old9, 'package.json'), oldPkg9);
+    // 表單裡先選一張（做到一半），再按「編輯」：先問
+    await w9.click('#mkBgAdd');
+    await waitFor(async () => (await bgCount()) === 1);
+    await openSkins9();
+    await w9.click(srow9('old') + ' [data-act="edit"]');
+    const editBox = srow9('old') + ' .extConfirm[data-kind="edit"]';
+    ok('E161 表單裡有選了的圖：先問（會清掉），「編輯」收起來，表單還沒動',
+      await visible(editBox) && (await w9.textContent(editBox)).includes('「用圖檔做一個」裡現在選的圖和設定會清掉，換成「舊的」來改？')
+      && !(await visible(srow9('old') + ' [data-act="edit"]')) && (await bgCount()) === 1 && same(await editing(), ['建立並啟用', false, '']));
+    await w9.click(srow9('old') + ' [data-act="editCancel"]');
+    ok('E161 取消：收起來、「編輯」回來、表單還是那一張', !(await visible(editBox)) && await visible(srow9('old') + ' [data-act="edit"]') && (await bgCount()) === 1);
+    await w9.click(srow9('old') + ' [data-act="edit"]');
+    await w9.click(srow9('old') + ' [data-act="editGo"]');
+    // 換成新的放法：鋪滿的那張 100%、置中；右下 40% 照現在的視窗算——圖寬＝40% × 視窗寬＝zoom% × max(視窗寬, 視窗高 × 4/3)（40×30 的圖）
+    const [iw9, ih9] = await w9.evaluate(() => [innerWidth, innerHeight]);
+    const zOld = Math.round(40 * iw9 / Math.max(iw9, ih9 * 40 / 30));
+    ok('E161 「清掉並編輯」：原本那張清掉、載進舊寫法的；鋪滿那張剛好鋪滿（「鋪滿」亮）、右下那張換成鋪滿的幾 %、在右下；濃淡 60%',
+      await waitFor(async () => (await w9.inputValue('#mkName')) === '舊的' && (await bgCount()) === 2) && !(await visible('#skinList'))
+      && await fillOn(1) && (await w9.inputValue(bg(1) + ' .mkSize')) === '100' && (await dragPos(1)) === '50% 50%'
+      && (await w9.inputValue(bg(2) + ' .mkSize')) === String(zOld) && (await dragPos(2)) === '100% 100%'
+      && (await w9.inputValue(bg(1) + ' .mkOpacity')) === '60' && (await w9.inputValue(bg(2) + ' .mkOpacity')) === '60'
+      && (await w9.textContent(bg(1) + ' .mkFile')) === 'bg.png' && (await thumb(em)) === url9, JSON.stringify([iw9, ih9, zOld, await w9.inputValue(bg(2) + ' .mkSize')]));
+    const scr9 = await w9.$eval('#mkScreen', e => [e.clientWidth, e.clientHeight]);
+    const wOld = await drawnW('#mkScreenBg > .skinLayer:nth-child(2)');
+    ok('E161 換算後看起來一樣大：小畫面（跟視窗同比例）裡右下那張畫成框寬的 40%（只差在大小取整數）',
+      Math.abs(wOld - 0.4 * scr9[0]) <= 0.005 * Math.max(scr9[0], scr9[1] * 40 / 30) + 0.5, JSON.stringify([scr9, wOld]));
+    await w9.click('#mkEditCancel');
+    ok('E161 取消編輯：表單清空、回到「建立並啟用」，舊的那個一個檔都沒動', (await bgCount()) === 0 && same(await editing(), ['建立並啟用', false, ''])
+      && (await w9.inputValue('#mkName')) === '我的外觀' && readN(path.join(old9, 'package.json')) === oldPkg9 && same(fs.readdirSync(old9).sort(), ['bg.png', 'e.png', 'package.json']));
+    // 再載一次、什麼都不改直接存：舊寫法改寫成新的
+    await openSkins9();
+    await w9.click(srow9('old') + ' [data-act="edit"]');
+    await waitFor(async () => (await bgCount()) === 2);
+    await w9.click('#mkCreate');
+    const oldNow9 = () => JSON.parse(readN(path.join(old9, 'package.json')) || 'null');
+    ok('E161 舊寫法的存回去：寫成 zoom、x y（右下）；version、description 照舊、engines 是現在的版本；未啟用的照樣未啟用、背景圖不動',
+      await waitFor(async () => ((await w9.textContent('#toast')) || '').includes('存好「舊的」了'))
+      && same(oldNow9().contributes.skin, { background: [{ image: 'background.png', opacity: 0.6, zoom: 100 }, { image: 'background-2.png', opacity: 0.6, zoom: zOld, x: 100, y: 100 }],
+        empty: { image: 'empty.png' } })
+      && oldNow9().version === '2.3.4' && oldNow9().description === '手寫的' && oldNow9().engines.daybook === '^' + appV9
+      && settings9().skin === '測試外觀' && (await w9.$eval(srow9('old') + ' .extState', e => e.dataset.state)) === 'disabled'
+      && same((await layersOf('#skinBg')).map(l => [l.pos, l.opacity]), [['100% 100%', '0.3']]), JSON.stringify(oldNow9()));
+    ok('E161 原本的 bg.png、e.png 改存成 background*.png、empty.png，舊檔丟到資源回收筒',
+      same(fs.readdirSync(old9).sort(), ['background-2.png', 'background.png', 'empty.png', 'package.json'])
+      && same(fs.readdirSync(trash9).sort(), ['background-2.png', 'bg.png', 'e.png']), JSON.stringify([fs.readdirSync(old9), fs.readdirSync(trash9)]));
   } finally {
     await app9.close();
   }

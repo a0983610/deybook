@@ -1647,6 +1647,54 @@ async function run() {
         'contributes.skin.background.opacity 要是 0～1 之間的數字，例如 0.12',
         'contributes.skin.background[1].zoom 要是 1～300 之間的數字（鋪滿的幾 %，100 剛好鋪滿），例如 100', '至少要選一張圖：背景圖或空白時的插圖',
         'contributes.skin.background.y 要是 0～100 之間的數字（0 靠左／上、100 靠右／下），例如 50', 0]);
+
+    // S5：改做好的外觀包（D213）——editData 給表單；save 照「用圖檔做一個」的寫法蓋掉，資料夾、name、version、其他欄位不動；
+    // 原本的圖沒用到、或要被不一樣的蓋掉的先丟（trash），一模一樣的留著；沒列在 package.json 的檔不動；表單不對的一個檔都不動
+    const edRoot = tmpDir(), edTrash = tmpDir();
+    const edDir = path.join(edRoot, 'old');
+    fs.mkdirSync(edDir);
+    // 手寫的舊寫法：記事本存的（BOM）、bg.png 兩張共用、九個位置＋size、background.png 的內容跟等一下要存的不一樣
+    fs.writeFileSync(path.join(edDir, 'package.json'), '﻿' + JSON.stringify({ name: 'old', displayName: '舊的', version: '2.3.4', description: '手寫的', engines: { daybook: '^1.0.0' },
+      contributes: { skin: { background: [{ image: 'bg.png', opacity: 0.3 }, { image: 'bg.png', position: 'bottom-right', size: 40 }, { image: 'background.png' }],
+        empty: { image: 'empty.png' } }, other: 1 } }));
+    fs.writeFileSync(path.join(edDir, 'bg.png'), PNG);
+    fs.writeFileSync(path.join(edDir, 'background.png'), Buffer.from('舊的圖'));
+    fs.writeFileSync(path.join(edDir, 'empty.png'), PNG);
+    fs.writeFileSync(path.join(edDir, 'readme.txt'), '說明');
+    const ex = skins.scan(edRoot, appV, null)[0];
+    const ed = skins.editData(ex);
+    check('S5 載進表單：資料夾、名稱、每張圖的檔名、data: 網址、欄位照讀到的（舊寫法照原樣給，換算在畫面）',
+      [ex.state, ed.folder, ed.displayName, ed.background.map(b => [b.file, b.url === pngUrl, b.opacity, b.position, b.size, b.x, b.y, b.zoom]), ed.empty],
+      ['disabled', 'old', '舊的', [['bg.png', true, 0.3, 'cover', 30, null, null, null], ['bg.png', true, 0.12, 'bottom-right', 40, null, null, null],
+        ['background.png', false, 0.12, 'cover', 30, null, null, null]], { url: pngUrl, file: 'empty.png' }]);
+    const trashed = [];
+    const trash = async p => { trashed.push(path.relative(edDir, p)); fs.renameSync(p, path.join(edTrash, path.basename(p))); };
+    const edFiles = () => fs.readdirSync(edDir).sort();
+    check('S5 表單不對（第二張 zoom 0）：丟錯，一個檔都不動、什麼都不丟',
+      [await rejects(() => skins.save(edRoot, appV, ex, { displayName: 'x', background: [{ url: pngUrl, opacity: 0.1, zoom: 100 }, { url: pngUrl, opacity: 0.1, zoom: 0 }] }, trash)),
+        edFiles(), trashed],
+      ['contributes.skin.background[1].zoom 要是 1～300 之間的數字（鋪滿的幾 %，100 剛好鋪滿），例如 100', ['background.png', 'bg.png', 'empty.png', 'package.json', 'readme.txt'], []]);
+    await skins.save(edRoot, appV, ex, { displayName: ' 改過的 ', background: [{ url: pngUrl, opacity: 0.5, zoom: 40, x: 100, y: 100 },
+      { url: 'data:image/jpeg;' + b64, opacity: 0.12, zoom: 100 }], empty: { url: pngUrl } }, trash);
+    const edPkg = JSON.parse(fs.readFileSync(path.join(edDir, 'package.json'), 'utf8'));
+    check('S5 存回去：package.json 的 name、version、其他欄位照舊，displayName 換掉（前後空白拿掉）、engines 換成現在的版本、contributes.skin 照表單寫（zoom）',
+      [edPkg.name, edPkg.version, edPkg.description, edPkg.contributes.other, edPkg.displayName, edPkg.engines, edPkg.contributes.skin],
+      ['old', '2.3.4', '手寫的', 1, '改過的', { daybook: '^' + appV },
+        { background: [{ image: 'background.png', opacity: 0.5, zoom: 40, x: 100, y: 100 }, { image: 'background-2.jpg', opacity: 0.12, zoom: 100 }], empty: { image: 'empty.png' } }]);
+    check('S5 圖：沒用到的 bg.png（兩張共用，丟一次）、要被不一樣的蓋掉的 background.png 先丟；一模一樣的 empty.png 留著；沒列的 readme.txt 不動',
+      [trashed.sort(), fs.readdirSync(edTrash).sort(), edFiles(), fs.existsSync(path.join(edTrash, 'background.png')) && fs.readFileSync(path.join(edTrash, 'background.png'), 'utf8'),
+        fs.readFileSync(path.join(edDir, 'background.png')).equals(PNG), fs.readFileSync(path.join(edDir, 'background-2.jpg')).equals(PNG)],
+      [['background.png', 'bg.png'], ['background.png', 'bg.png'], ['background-2.jpg', 'background.png', 'empty.png', 'package.json', 'readme.txt'], '舊的圖', true, true]);
+    const ex2 = skins.scan(edRoot, appV, null)[0];
+    check('S5 存好的照手寫的規則讀得到：名稱、兩張的欄位', [ex2.state, ex2.name, ex2.displayName, ex2.background.map(b => [path.basename(b.file), b.opacity, b.zoom, b.x, b.y])],
+      ['disabled', 'old', '改過的', [['background.png', 0.5, 40, 100, 100], ['background-2.jpg', 0.12, 100, null, null]]]);
+    // 再存一次、拿掉插圖、背景圖剩一張（一樣的圖）：empty.png、background-2.jpg 丟掉，background.png 一模一樣留著；一張寫成物件
+    trashed.length = 0;
+    await skins.save(edRoot, appV, ex2, { displayName: '', background: [{ url: pngUrl, opacity: 0.2, zoom: 100 }] }, trash);
+    const edPkg2 = JSON.parse(fs.readFileSync(path.join(edDir, 'package.json'), 'utf8'));
+    check('S5 再存：拿掉的插圖、第二張丟掉，一樣的留著；沒填名稱是「我的外觀」；一張寫成物件',
+      [trashed.sort(), edFiles(), edPkg2.displayName, edPkg2.contributes.skin], [['background-2.jpg', 'empty.png'], ['background.png', 'package.json', 'readme.txt'], '我的外觀',
+        { background: { image: 'background.png', opacity: 0.2, zoom: 100 } }]);
   }
   /* 去背（見 開發筆記 D066）：純函式，給 canvas ImageData 那樣的 { data, width, height } */
   {

@@ -4935,10 +4935,14 @@ function renderSkins(r) {
     }, x.displayName, x.version, x.state, x.reason ? L('{state}：{reason}', { state: EXT_STATE[x.state], reason: x.reason }) : EXT_STATE[x.state]);
     if (x.state === 'enabled') td.append(packBtn(L('停用'), 'off'));
     if (x.state === 'disabled') td.append(packBtn(L('啟用'), 'on'));
+    const canEdit = x.state === 'enabled' || x.state === 'disabled';   // 編輯（D213）：讀得到、版本合的才能改（同主程序的 skin:edit）
+    if (canEdit) td.append(packBtn(L('編輯'), 'edit'));
     td.append(packBtn(L('刪除'), 'ask'));
     if (x.parts.length) td.append(el('p', null, L('有：{list}', { list: joinList(x.parts) })));
     // 刪除先問一次（同擴充的「確定啟用」，D055）：按「刪除」展開，再按「確定刪除」才丟資源回收筒
-    packConfirm(td, L('把「{name}」的資料夾（{folder}）丟到資源回收筒？要救回來，到資源回收筒還原就好。', { name: x.displayName, folder: x.folder }), [L('確定刪除'), 'del'], 'cancel');
+    packConfirm(td, L('把「{name}」的資料夾（{folder}）丟到資源回收筒？要救回來，到資源回收筒還原就好。', { name: x.displayName, folder: x.folder }), [L('確定刪除'), 'del'], 'cancel', 'del');
+    // 編輯：「用圖檔做一個」裡已經有選了的圖才先問（載進來會清掉，見 skinAction），沒有就直接載進去
+    if (canEdit) packConfirm(td, L('「用圖檔做一個」裡現在選的圖和設定會清掉，換成「{name}」來改？', { name: x.displayName }), [L('清掉並編輯'), 'editGo'], 'editCancel', 'edit');
     return tr;
   }));
   $('skinNone').hidden = r.skins.length > 0;
@@ -4949,7 +4953,9 @@ function renderSkins(r) {
 }
 function skinAction(b) {
   const tr = b.closest('tr');
-  if (packAsk(b, [{ ask: 'ask', cancel: 'cancel' }])) return;   // 展開／收起「確定刪除」那塊
+  // 編輯（D213）：表單裡沒有選了的圖就直接載進去；有的話先問（下面 packAsk 展開「清掉並編輯」那塊）
+  if ((b.dataset.act === 'edit' && !mk.bgs.length && !mk.empty) || b.dataset.act === 'editGo') return act(() => mkEdit(tr.dataset.folder));
+  if (packAsk(b, [{ kind: 'del', ask: 'ask', cancel: 'cancel' }, { kind: 'edit', ask: 'edit', cancel: 'editCancel' }])) return;   // 展開／收起「確定刪除」「清掉並編輯」那塊
   act(async () => {
     if (b.dataset.act === 'del') {
       renderSkins(await api.deleteSkin(tr.dataset.folder));
@@ -4977,8 +4983,9 @@ const { close: closeSkinList } = packList({
    一張圖一格 { box, name, src: 選的原檔, out: 要存的, job, timer, r, x, y }：沒去背 out 就是原檔（照原樣存、不重新編碼，gif 會動的照樣會動），去背是 png。
    背景圖的大小是鋪滿的幾 %（「大小」滑桿，D212），r 是圖的寬高比；x、y 是在那格的小畫面上拖過的位置（D211），沒拖過是 null（置中）；
    按「鋪滿」回到 100%、置中。九個位置的按鈕拿掉了（D212：放大縮小＋拖做得到）。
-   背景圖可以好幾張（mk.bgs，照順序、後面的疊在上面，格子照 #mkBgTpl 一張開一個）；空白時的插圖一張（mk.empty，格子固定在頁面上） ---------- */
-const mk = { bgs: [], empty: null };
+   背景圖可以好幾張（mk.bgs，照順序、後面的疊在上面，格子照 #mkBgTpl 一張開一個）；空白時的插圖一張（mk.empty，格子固定在頁面上）。
+   做好的也能改（D213）：「管理外觀包…」按「編輯」載進這個表單（mk.edit 是改哪個 { folder, name }，做新的是 null），「建立並啟用」變「存檔」 ---------- */
+const mk = { bgs: [], empty: null, edit: null };
 const CAN_CUT = /^data:image\/(png|jpeg|webp);/;   // gif（只會拿到第一格）、svg（向量圖）不去背
 const mkQ = (s, sel) => s.box.querySelector(sel);
 const mkEmptyBox = () => $('mk').querySelector('.mkPart[data-part="empty"]');
@@ -5008,6 +5015,11 @@ function mkPreview() {
   }
   $('mkBgAdd').textContent = mk.bgs.length ? L('＋ 再加一張…') : L('選圖…');
   $('mkCreate').disabled = !mk.bgs.length && !mk.empty;
+  // 改做好的（D213）：最上面寫在改哪個，按鈕變「存檔」、多「取消編輯」
+  $('mkCreate').textContent = mk.edit ? L('存檔') : L('建立並啟用');
+  $('mkEditCancel').hidden = !mk.edit;
+  $('mkEditing').hidden = !mk.edit;
+  $('mkEditing').textContent = mk.edit ? L('正在改「{name}」：改好按「存檔」蓋掉原本的（換掉、拿掉的圖丟到資源回收筒）；按「取消編輯」不存，回到做新的。', { name: mk.edit.name }) : '';
 }
 
 /* 去背：畫到 canvas、拿出像素給 cutout、存成 png；沒勾就用原檔。拖滑桿時會連續來好幾次，只留最後一次的結果 */
@@ -5034,10 +5046,13 @@ async function mkProcess(s) {
   mkPreview();
 }
 
-/* 選圖：背景圖是多加一張（取消就不加）；插圖是換掉那一張 */
+/* 選圖：取消就不加 */
 async function mkPick(kind) {
   const r = await api.skinPick();
-  if (!r) return;
+  if (r) await mkAdd(kind, r);
+}
+/* 放一張圖進表單（r 是 { name, url }：選的圖，或編輯時載進來的，D213）：背景圖是多加一格；插圖是換掉那一張。回那一格 */
+async function mkAdd(kind, r) {
   let s;
   if (kind === 'empty') {
     s = mk.empty = { box: mkEmptyBox() };
@@ -5056,6 +5071,7 @@ async function mkPick(kind) {
   mkQ(s,'.mkCut').disabled = !can;
   mkQ(s,'.mkNoCut').hidden = can;
   await mkProcess(s);
+  return s;
 }
 
 /* 不用了：背景圖那張整格拿掉；插圖那格收起來 */
@@ -5073,16 +5089,64 @@ function mkDrop(s) {
   mkPreview();
 }
 
+/* 清空表單、回到做新的：建好、存好、取消編輯、載別的來改之前 */
+function mkReset() {
+  for (const s of [...mk.bgs]) mkDrop(s);
+  if (mk.empty) mkDrop(mk.empty);
+  mk.edit = null;
+  $('mkName').value = L('我的外觀');
+  mkPreview();
+}
+/* 表單送給主程序的（建立、存檔一樣，主程序的 build） */
+const mkSpec = () => ({ displayName: $('mkName').value, background: mk.bgs.length ? mk.bgs.map(mkBgOf) : null, empty: mk.empty && { url: mk.empty.out } });
+
 async function mkCreate() {
-  const r = await api.skinCreate({ displayName: $('mkName').value, background: mk.bgs.length ? mk.bgs.map(mkBgOf) : null, empty: mk.empty && { url: mk.empty.out } });
+  const r = await api.skinCreate(mkSpec());
   renderSkins(r);
   await applySkin();
   if (!isBusy()) await refreshCenter();   // 空白時的插圖跟著換（同啟用）
   const made = r.skins.find(x => x.name === r.name);
   toast(L('做好「{name}」並啟用了', { name: made ? made.displayName : r.name }));
-  for (const s of [...mk.bgs]) mkDrop(s);
-  if (mk.empty) mkDrop(mk.empty);
-  $('mkName').value = L('我的外觀');
+  mkReset();
+}
+
+/* 「管理外觀包…」按「編輯」（見 開發筆記 D213）：做好的外觀包載進這個表單（清單那張關掉、捲到表單），按鈕變「存檔」。
+   每張背景圖照它的濃淡、大小（鋪滿的幾 %）、拖過的位置放。手寫的舊寫法（沒有 zoom）換成新的放法：
+   鋪滿的就是 100%（拖過的 x、y 照舊）；九個位置＋size（佔畫面寬幾 %）的，照現在的視窗算出看起來一樣大的「鋪滿的幾 %」——
+   圖寬 size% × 視窗寬＝zoom% × max(視窗寬, 視窗高 × 寬高比)（zoomSize），位置是那個位置的 x、y；視窗比例不一樣時會跟原本有點不同。
+   濃淡、大小超出滑桿的範圍（5～100%、5～300%）停在頭尾 */
+async function mkEdit(folder) {
+  const r = await api.skinEdit(folder);
+  mkReset();
+  closeSkinList();
+  for (const b of r.background || []) {
+    const s = await mkAdd('background', { name: b.file, url: b.url });
+    let zoom = 100;
+    [s.x, s.y] = [b.x, b.y];
+    if (b.zoom != null) {
+      zoom = b.zoom;
+    } else if (BG_POS[b.position]) {
+      zoom = s.r > 0 && isFinite(s.r) ? b.size * innerWidth / Math.max(innerWidth, innerHeight * s.r) : b.size;   // 量不到寬高比的照框寬算（同 zoomSize）
+      [s.x, s.y] = bgXY(b);
+    }
+    mkQ(s,'.mkOpacity').value = String(Math.round(b.opacity * 100));
+    mkQ(s,'.mkSize').value = String(Math.round(zoom));
+  }
+  if (r.empty) await mkAdd('empty', { name: r.empty.file, url: r.empty.url });
+  $('mkName').value = r.displayName;
+  mk.edit = { folder: r.folder, name: r.displayName };
+  mkPreview();
+  $('mkEditing').scrollIntoView({ block: 'center' });   // 捲到中間：上面「用圖檔做一個」的標題也看得到
+}
+/* 存回改的那個：清單、背景圖、插圖跟著換（改的是啟用中的才看得到），表單清空、回到做新的 */
+async function mkSave() {
+  const r = await api.skinSave(mk.edit.folder, mkSpec());
+  renderSkins(r);
+  await applySkin();
+  if (!isBusy()) await refreshCenter();   // 空白時的插圖跟著換（同啟用）
+  const x = r.skins.find(s => s.folder === mk.edit.folder);
+  toast(L('存好「{name}」了', { name: x ? x.displayName : mk.edit.name }));
+  mkReset();
 }
 $('mkName').value = L('我的外觀');   // 預設名稱：index.html 的 value 是中文，換語言時在這裡換（D131）
 
@@ -5097,7 +5161,8 @@ $('mk').addEventListener('click', e => {
     mkQ(s,'.mkSize').value = '100';
     return mkPreview();
   }
-  if (e.target.closest('#mkCreate')) return act(mkCreate);
+  if (e.target.closest('#mkCreate')) return act(mk.edit ? mkSave : mkCreate);   // 改做好的時候是「存檔」（D213）
+  if (e.target.closest('#mkEditCancel')) return mkReset();   // 取消編輯：不存，回到做新的
 });
 $('mk').addEventListener('input', e => {
   mkPreview();
