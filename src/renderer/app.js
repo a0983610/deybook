@@ -4883,17 +4883,27 @@ const { close: closeExtList } = packList({
    外觀包的名稱是別人的 package.json 寫的，一律放 textContent ---------- */
 /* 背景圖放哪（D066）：cover 鋪滿（style.css 的預設），其他九個照 size（佔畫面寬幾 %）放在那個位置。
    一張一層（D067：每張的濃淡不一樣，要分開的元素才做得到），後面的疊在上面。真的背景圖、「用圖檔做一個」的小畫面預覽共用。
-   位置一律寫成 CSS 的百分比（x% y%：圖的 x% 那點對齊框的 x% 那點），九個位置就是 0／50／100；拖過的（D211）照它的 x、y，鋪滿沒拖過是正中間 */
+   位置一律寫成 CSS 的百分比（x% y%：圖的 x% 那點對齊框的 x% 那點），九個位置就是 0／50／100；拖過的（D211）照它的 x、y，鋪滿沒拖過是正中間。
+   有 zoom 的（D212，「用圖檔做一個」做的）：大小是鋪滿的幾 %，不看 position、size，x、y 沒寫是正中間 */
 const BG_POS = { 'top-left': [0, 0], top: [50, 0], 'top-right': [100, 0], left: [0, 50], center: [50, 50],
   right: [100, 50], 'bottom-left': [0, 100], bottom: [50, 100], 'bottom-right': [100, 100] };
-const bgXY = b => { const [x, y] = BG_POS[b.position] || [50, 50]; return [b.x ?? x, b.y ?? y]; };
+const bgXY = b => { const [x, y] = (b.zoom == null && BG_POS[b.position]) || [50, 50]; return [b.x ?? x, b.y ?? y]; };
+/* 鋪滿的 zoom %（D212）：鋪滿時圖寬＝max(框寬, 框高 × 圖的寬高比)，再乘 zoom。框的寬高用 cqw、cqh（style.css 把放圖層的框設成 container），
+   視窗怎麼拉都照這個算，100% 就一直剛好鋪滿。r 是圖的寬高比（imgRatio），量不到（例如 svg 沒寫寬高）就照框寬的 zoom % */
+const zoomSize = b => (b.r > 0 && isFinite(b.r) ? `calc(${b.zoom / 100} * max(100cqw, ${100 * b.r}cqh)) auto` : `${b.zoom}% auto`);
 function placeBg(box, b) {
-  const cover = !BG_POS[b.position];
   const [x, y] = bgXY(b);
   box.style.backgroundImage = `url("${b.url}")`;
   box.style.opacity = String(b.opacity);
   box.style.backgroundPosition = `${x}% ${y}%`;
-  box.style.backgroundSize = cover ? '' : `${b.size}% auto`;
+  box.style.backgroundSize = b.zoom != null ? zoomSize(b) : BG_POS[b.position] ? `${b.size}% auto` : '';
+}
+/* 圖的寬高比（D212）：解一次圖拿 naturalWidth／naturalHeight；解不開、量不到回 NaN */
+async function imgRatio(url) {
+  const img = new Image();
+  img.src = url;
+  try { await img.decode(); } catch { return NaN; }
+  return img.naturalWidth / img.naturalHeight;
 }
 function bgLayers(box, list) {
   box.replaceChildren(...list.map(b => { const d = el('div', 'skinLayer'); placeBg(d, b); return d; }));
@@ -4901,6 +4911,7 @@ function bgLayers(box, list) {
 async function applySkin() {
   const s = await api.skinLoad();
   const list = (s && s.background) || [];
+  await Promise.all(list.map(async b => { if (b.zoom != null) b.r = await imgRatio(b.url); }));   // 鋪滿的幾 % 要知道圖的寬高比（D212）
   $('skinBg').hidden = !list.length;
   bgLayers($('skinBg'), list);
   skinEmpty = s && s.empty ? s.empty.url : null;
@@ -4963,8 +4974,9 @@ const { close: closeSkinList } = packList({
 });
 
 /* ---------- 用圖檔做一個外觀包（見 開發筆記 D066、D067）：選圖 → 要的話去背（cutout.js）→ 背景圖每張各自調濃淡、位置、大小 → 建立並啟用。
-   一張圖一格 { box, name, src: 選的原檔, out: 要存的, job, timer, pos, x, y }：沒去背 out 就是原檔（照原樣存、不重新編碼，gif 會動的照樣會動），去背是 png。
-   x、y 是在那格的小畫面上拖過的位置（D211），沒拖過是 null（照 pos）；按位置的按鈕就回到 null。
+   一張圖一格 { box, name, src: 選的原檔, out: 要存的, job, timer, r, x, y }：沒去背 out 就是原檔（照原樣存、不重新編碼，gif 會動的照樣會動），去背是 png。
+   背景圖的大小是鋪滿的幾 %（「大小」滑桿，D212），r 是圖的寬高比；x、y 是在那格的小畫面上拖過的位置（D211），沒拖過是 null（置中）；
+   按「鋪滿」回到 100%、置中。九個位置的按鈕拿掉了（D212：放大縮小＋拖做得到）。
    背景圖可以好幾張（mk.bgs，照順序、後面的疊在上面，格子照 #mkBgTpl 一張開一個）；空白時的插圖一張（mk.empty，格子固定在頁面上） ---------- */
 const mk = { bgs: [], empty: null };
 const CAN_CUT = /^data:image\/(png|jpeg|webp);/;   // gif（只會拿到第一格）、svg（向量圖）不去背
@@ -4972,7 +4984,7 @@ const mkQ = (s, sel) => s.box.querySelector(sel);
 const mkEmptyBox = () => $('mk').querySelector('.mkPart[data-part="empty"]');
 const slotOf = box => (box.dataset.part === 'empty' ? mk.empty : mk.bgs.find(s => s.box === box));
 const mkAlive = s => s === mk.empty || mk.bgs.includes(s);
-const mkBgOf = s => ({ url: s.out, opacity: Number(mkQ(s,'.mkOpacity').value) / 100, position: s.pos, size: Number(mkQ(s,'.mkSize').value), x: s.x, y: s.y });
+const mkBgOf = s => ({ url: s.out, opacity: Number(mkQ(s,'.mkOpacity').value) / 100, zoom: Number(mkQ(s,'.mkSize').value), x: s.x, y: s.y, r: s.r });
 
 /* 小畫面預覽、數字、按鈕狀態跟著目前的設定 */
 function mkPreview() {
@@ -4983,15 +4995,9 @@ function mkPreview() {
   mk.bgs.forEach((s, i) => {
     mkQ(s,'.mkNo').textContent = L('第 {n} 張', { n: i + 1 });
     mkQ(s,'.mkOpacityV').textContent = `${mkQ(s,'.mkOpacity').value}%`;
-    const cover = s.pos === 'cover';
-    mkQ(s,'.mkSize').disabled = cover;
-    mkQ(s,'.mkSizeV').textContent = cover ? L('鋪滿時不用調') : L('畫面寬的 {n}%', { n: mkQ(s,'.mkSize').value });
-    // 九個位置：拖到不在那九點上就都不亮（D211）
     const b = mkBgOf(s), [x, y] = bgXY(b);
-    for (const p of s.box.querySelectorAll('.mkPos button')) {
-      const at = BG_POS[p.dataset.pos];
-      p.classList.toggle('on', at ? !cover && at[0] === x && at[1] === y : cover);
-    }
+    mkQ(s,'.mkSizeV').textContent = b.zoom === 100 ? L('剛好鋪滿（100%）') : L('鋪滿的 {n}%', { n: b.zoom });
+    mkQ(s,'.mkFill').classList.toggle('on', b.zoom === 100 && x === 50 && y === 50);   // 剛好鋪滿、置中時亮（D212）
     // 這張自己拖的小畫面（D211）：只放這一張、不調淡，看得清楚拖到哪
     mkQ(s,'.mkDrag').style.aspectRatio = ratio;
     placeBg(mkQ(s,'.mkDrag .skinLayer'), { ...b, opacity: 1 });
@@ -5036,11 +5042,12 @@ async function mkPick(kind) {
   if (kind === 'empty') {
     s = mk.empty = { box: mkEmptyBox() };
   } else {
-    s = { box: $('mkBgTpl').content.firstElementChild.cloneNode(true), pos: 'cover', x: null, y: null };
+    s = { box: $('mkBgTpl').content.firstElementChild.cloneNode(true), x: null, y: null };
     mk.bgs.push(s);
     $('mkBgList').append(s.box);
   }
   Object.assign(s, { name: r.name, src: r.url, out: r.url });
+  if (s !== mk.empty) s.r = await imgRatio(r.url);   // 背景圖：鋪滿的幾 %、拖要用（D212；去背的跟原檔一樣大）
   mkQ(s,'.mkFile').textContent = r.name;
   mkQ(s,'.mkBody').hidden = false;
   mkQ(s,'.mkDrop').hidden = false;
@@ -5085,8 +5092,11 @@ $('mk').addEventListener('click', e => {
   if (e.target.closest('#mkBgAdd')) return act(() => mkPick('background'));
   if (e.target.closest('.mkPick')) return act(() => mkPick('empty'));   // 只有插圖那格有「選圖…」
   if (e.target.closest('.mkDrop')) return s && mkDrop(s);
-  const p = e.target.closest('.mkPos button');
-  if (p && s) { s.pos = p.dataset.pos; s.x = s.y = null; return mkPreview(); }   // 拖過的位置不要了（D211）
+  if (e.target.closest('.mkFill') && s) {   // 「鋪滿」：回到剛好鋪滿、置中，拖過、放大縮小過的都不要了（D212）
+    s.x = s.y = null;
+    mkQ(s,'.mkSize').value = '100';
+    return mkPreview();
+  }
   if (e.target.closest('#mkCreate')) return act(mkCreate);
 });
 $('mk').addEventListener('input', e => {
@@ -5099,16 +5109,16 @@ $('mk').addEventListener('input', e => {
 });
 /* 在那張的小畫面上拖，調位置（見 開發筆記 D211）：圖跟著游標走，拖到哪就是哪（x、y）。
    CSS 的百分比位置是「圖的 x% 對齊框的 x%」，圖在框裡能跑的距離＝框減圖（鋪滿時圖比框大，是負的），拖 d px 就是 d ÷ 那段距離 × 100%；
-   那個方向圖跟框一樣大（例如鋪滿時長圖的左右）就不動。只到 0～100：不會拖出框外，鋪滿時也不會露出底。圖的大小拿縮圖的（去背的跟原檔一樣大） */
+   那個方向圖跟框一樣大（例如鋪滿時長圖的左右）就不動。只到 0～100：不會拖出框外，鋪滿時也不會露出底。
+   圖在框裡多大跟 zoomSize 同一個算法（D212）：寬＝zoom% × max(框寬, 框高 × 寬高比)；量不到寬高比的圖拖不動 */
 $('mk').addEventListener('pointerdown', e => {
   const box = e.target.closest('.mkDrag');
   const s = box && slotOf(box.closest('.mkPart'));
-  const t = s && mkQ(s,'.mkThumb');
-  if (!s || e.button !== 0 || !t.naturalWidth || !t.naturalHeight) return;
+  if (!s || e.button !== 0 || !(s.r > 0 && isFinite(s.r))) return;
   e.preventDefault();
   const W = box.clientWidth, H = box.clientHeight;
-  const k = s.pos === 'cover' ? Math.max(W / t.naturalWidth, H / t.naturalHeight) : W * Number(mkQ(s,'.mkSize').value) / 100 / t.naturalWidth;
-  const room = [W - t.naturalWidth * k, H - t.naturalHeight * k];
+  const w = Number(mkQ(s,'.mkSize').value) / 100 * Math.max(W, H * s.r);
+  const room = [W - w, H - w / s.r];
   const [x0, y0] = bgXY(mkBgOf(s));
   const to = (v0, d, r) => (Math.abs(r) < 1 ? v0 : Math.round(Math.min(100, Math.max(0, v0 + d / r * 100)) * 10) / 10);   // 留一位小數：大圖鋪滿時 1% 可能有幾十 px
   const onMove = ev => {
@@ -5124,6 +5134,18 @@ $('mk').addEventListener('pointerdown', e => {
     box.classList.remove('dragging');
   }, { once: true });
 });
+/* 在那張的小畫面上滾滾輪，放大縮小（見 開發筆記 D212）：往上放大、往下縮小，一格 1.1 倍（四捨五入到整數），到滑桿的頭尾就停；滑桿跟著動。
+   x、y 不變：圖的 x% 那點一直對齊框的 x% 那點，以那點為中心縮放（置中時就是從中間縮放）。不捲動外觀頁 */
+$('mk').addEventListener('wheel', e => {
+  const box = e.target.closest('.mkDrag');
+  const s = box && slotOf(box.closest('.mkPart'));
+  if (!s || !e.deltaY) return;
+  e.preventDefault();
+  const sl = mkQ(s,'.mkSize'), z = Number(sl.value);
+  const next = Math.round(e.deltaY < 0 ? z * 1.1 : z / 1.1);   // 最小 5%：5 × 1.1 ＝ 5.5 也進得到 6，不會卡住
+  sl.value = String(Math.min(Number(sl.max), Math.max(Number(sl.min), next)));
+  mkPreview();
+}, { passive: false });
 
 /* ---------- 語言（見 開發筆記 D131）：齒輪「設定」的「語言」。介面用哪個語言（內建的繁體中文＋語言檔資料夾裡的），選了馬上換、畫面重新載入；
    語言檔清單（翻了幾條、缺幾條、壞掉的原因）、補翻缺的、刪除（先問一次，同外觀包 D073）；

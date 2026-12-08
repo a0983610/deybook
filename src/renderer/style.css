@@ -923,6 +923,8 @@ body[data-resizing="row"] * { cursor: row-resize !important; }
 /* 一張背景圖一層（D067），濃淡、位置、大小由 app.js 照外觀包設（placeBg，D066）；「用圖檔做一個」的小畫面預覽、每張拖的小畫面（D211）用同一套。黑暗模式整疊一起調暗 */
 #skinBg, #mkScreenBg, #mk .mkDrag .skinLayer { filter: var(--skin-filter); }
 .skinLayer { position: absolute; inset: 0; background: center / cover no-repeat; }
+/* 放圖層的框當 container：「鋪滿的幾 %」用 cqw、cqh 拿框的寬高算（app.js 的 zoomSize，D212） */
+#skinBg, #mkScreenBg, #mk .mkDrag { container-type: size; }
 
 /* 新增表單：固定在最下面 */
 #newForm {
@@ -1211,11 +1213,8 @@ kbd {
 #mkScreenBg { position: absolute; inset: 0; }
 #mk .mkDrag { flex: none; cursor: grab; }   /* 拖這張調位置（D211） */
 #mk .mkDrag.dragging { cursor: grabbing; }
-#mk .mkPos { display: flex; align-items: center; gap: 8px; }
-#mk .mkPos button { padding: 0 8px; border: 1px solid var(--line); border-radius: 3px; background: var(--bg); color: var(--text); font: inherit; cursor: pointer; }
-#mk .mkPos .mkGrid { display: grid; grid-template-columns: repeat(3, 28px); gap: 2px; }
-#mk .mkPos .mkGrid button { width: 28px; height: 22px; padding: 0; font-family: "Segoe UI Symbol", sans-serif; }   /* ↑↓ 用預設字型會跑去彩色的 emoji 字型 */
-#mk .mkPos button.on { border-color: var(--accent); background: var(--accent-bg); color: var(--accent); }
+#mk .mkFill { padding: 0 8px; border: 1px solid var(--line); border-radius: 3px; background: var(--bg); color: var(--text); font: inherit; cursor: pointer; }
+#mk .mkFill.on { border-color: var(--accent); background: var(--accent-bg); color: var(--accent); }   /* 剛好鋪滿、置中時亮（D212） */
 #mk #mkCreate { margin: 8px 0 0; padding: 2px 10px; font-size: 13px; }   /* 要蓋過 .openBtn 的大小 */
 #aiReply, #langReply {
   box-sizing: border-box;

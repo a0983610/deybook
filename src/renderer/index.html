@@ -918,14 +918,10 @@
               <div class="mkRow"><span class="mkLabel"></span><label><input class="mkCut" type="checkbox"> 去掉邊緣連著的底色</label>
                 <span class="mkTolBox">差多少算底色 <input class="mkTol" type="range" min="0" max="128" value="40"> <span class="mkTolV">40</span></span><span class="mkNoCut" hidden>gif、svg 不能去背</span></div>
               <div class="mkRow"><span class="mkLabel">濃淡</span><input class="mkOpacity" type="range" min="5" max="100" value="12"><span class="mkOpacityV"></span></div>
-              <div class="mkRow"><span class="mkLabel">位置</span><div class="mkPos"><button type="button" data-pos="cover">鋪滿</button><div class="mkGrid">
-                <button type="button" data-pos="top-left" title="左上">↖</button><button type="button" data-pos="top" title="上面中間">↑</button><button type="button" data-pos="top-right" title="右上">↗</button>
-                <button type="button" data-pos="left" title="左邊中間">←</button><button type="button" data-pos="center" title="正中間">・</button><button type="button" data-pos="right" title="右邊中間">→</button>
-                <button type="button" data-pos="bottom-left" title="左下">↙</button><button type="button" data-pos="bottom" title="下面中間">↓</button><button type="button" data-pos="bottom-right" title="右下">↘</button>
-              </div></div></div>
-              <!-- 拖這張的小畫面調位置（見 開發筆記 D211） -->
-              <div class="mkRow"><span class="mkLabel"></span><div class="mkDrag" title="按住拖，調這張圖的位置"><div class="skinLayer"></div></div><span class="mkHint">按住小畫面拖，調圖放的地方；鋪滿時是調露出圖的哪一段</span></div>
-              <div class="mkRow"><span class="mkLabel">大小</span><input class="mkSize" type="range" min="5" max="100" value="30"><span class="mkSizeV"></span></div>
+              <!-- 在這張的小畫面上按住拖調位置（D211）、滾輪放大縮小；「鋪滿」回到剛好鋪滿、置中。大小是鋪滿的幾 %（見 開發筆記 D212） -->
+              <div class="mkRow"><span class="mkLabel">位置</span><div class="mkDrag" title="按住拖調位置，滾輪放大縮小"><div class="skinLayer"></div></div>
+                <button class="mkFill" type="button" title="回到剛好鋪滿、置中">鋪滿</button><span class="mkHint">在小畫面上按住拖調位置、滾滾輪放大縮小</span></div>
+              <div class="mkRow"><span class="mkLabel">大小</span><input class="mkSize" type="range" min="5" max="300" value="100"><span class="mkSizeV"></span></div>
             </div>
           </div>
         </template>
