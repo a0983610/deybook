@@ -380,7 +380,7 @@ Playwright 不另外裝：沿用 block-builders `tools/e2e-3d.cjs` 裡 `loadPlay
 |---|---|
 | `dist\` 先放一個不相干的資料夾，再跑 `tools\pack` | 打完那個資料夾還在（`pack.cmd` 只清打包產生的東西） |
 | 可攜版、安裝檔兩個 exe 的檔案內容（右鍵 → 內容 → 詳細資料） | 檔案版本、產品版本＝`package.json` 的 version；產品名稱 daybook；圖示是樹懶 |
-| `npx asar list dist\win-unpacked\resources\app.asar` | 只有 `src/`、`assets/`、`package.json` |
+| `npx asar list dist\win-unpacked\resources\app.asar` | 只有 `src/`、`assets/`、`package.json`，和 `dependencies` 帶進來的 `node_modules/marked/`（D119） |
 | 用 `--data-dir` 指 fixture 複本開可攜版 exe（安裝檔會裝到使用者電腦，不在這裡跑） | 視窗標題 `daybook 版本號`、exe 與視窗圖示都是樹懶；`%APPDATA%\daybook` 沒被建 |
 | 用 `--user-data` 指暫存資料夾開 exe（`extensions\` 放範例擴充、設定檔指一個空的資料夾、`--pick-file` 指範例的 `sample.txt`），說明頁啟用範例、按匯入 | 2 天和待處理寫進去：`ext-host.js` 在 `app.asar` 裡，`utilityProcess` 也開得起來（D055；2026-10-27 用 `--dir` 打到暫存區驗過） |
 | 正常關掉視窗 | 啟動器 exit 0；`%TEMP%` 底下解壓的資料夾清掉了（只剩 `--data-dir` 的 `daybook-dev-profile-*`，自己刪） |
