@@ -1,6 +1,6 @@
 /* ============================================================
    選單共用（見 開發筆記 D182）：設定、記事清單、頁籤、文件檢視清單、排序、常用、截圖 7 個選單的
-   開、收、點外面收、點了一項就收、Esc 收了游標回哪、鍵盤叫出來時擺哪；Esc 一次收一層（選單、對話框）。
+   開、收、點外面收、點了一項就收、↑↓ 換一項（D214）、Esc 收了游標回哪、鍵盤叫出來時擺哪；Esc 一次收一層（選單、對話框）。
    每個選單自己的項目（藏哪些、淡色、打勾）、按的那行框起來、點了做什麼留在 app.js。
    畫面用 <script> 載入，排在 app.js 前面（全域的 placeMenu、menuXY、makeMenu、escLayers）
    ============================================================ */
@@ -40,6 +40,15 @@ function makeMenu(id, { show, hide, back, keep, pick }) {
     if (!b) return;
     me.close();
     pick?.(b.dataset.act, b);
+  });
+  // ↑↓ 換上一項／下一項（見 開發筆記 D214）：藏起來的、淡色點不了的跳過，到頭接另一頭；Enter 按游標在的那項是按鈕自己的。
+  // 游標在選單裡才收得到（右鍵叫出來、排序鈕點開時 placeMenu 放在第一項）；選單裡能放游標的只有按鈕，i 一定找得到
+  m.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.altKey || e.shiftKey || e.metaKey || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    e.preventDefault();   // 不讓後面捲動
+    const bs = [...m.querySelectorAll('button')].filter(b => b.offsetParent && !b.disabled);
+    const i = bs.indexOf(document.activeElement);
+    bs[(i + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length]?.focus();
   });
   document.addEventListener('mousedown', e => { if (!m.hidden && !e.target.closest(inside)) me.close(); });
   return me;

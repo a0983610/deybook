@@ -167,6 +167,14 @@ async function keyMenuAt(loc, menu) {
 }
 /* E142：點外面——在 body 上送一個 mousedown（選單、它的鈕以外的地方），不點到任何東西、不換焦點 */
 const outsideDown = page => page.evaluate(() => document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
+/* E162：選單開著時照順序按 keys（↑↓），回打開時和每按一下之後游標在的那項（data-act）。
+   按過鍵之後那項要看得出來（:focus-visible 才有底色），看不出來的後面加「?」（見 開發筆記 D214） */
+async function menuWalk(page, keys) {
+  const at = vis => page.evaluate(v => { const a = document.activeElement; return (a?.dataset.act ?? a?.tagName) + (v && !a?.matches(':focus-visible') ? '?' : ''); }, vis);
+  const seq = [await at(false)];
+  for (const k of keys) { await page.keyboard.press(k); seq.push(await at(true)); }
+  return seq;
+}
 /* 等清單安靜：sel 那塊 0.5 秒沒再換掉子元素才往下（最多等 5 秒）。daybook 自己存了檔，資料夾監看約 0.2 秒後會把它通知回來、再重畫一次清單；
    要靠焦點（E65）、用 Playwright 拖（E80）之前先等它過去（見 開發筆記 D145、D209） */
 const listQuiet = (page, sel) => page.evaluate(sel => new Promise(res => {
@@ -2746,6 +2754,10 @@ async function run(tmpRoot) {
     ok('E83 在檔案總管中顯示：那份的完整路徑（測試寫進 --open-log）', await waitFor(() => lastOpened() === path.join(noteDir, 'tm2.txt')));
     await menu('#noteTabs', 'tm4');
     ok('E83 最右邊那個：「關閉右側」淡色點不了', same(await menuItems(), ['關閉', '關閉其他', '(關閉右側)', '全部關閉', '在檔案總管中顯示', '複製路徑']), JSON.stringify(await menuItems()));
+    // E162（頁籤）：↑↓ 換一項（見 開發筆記 D214）——淡色點不了的「關閉右側」跳過；↑ 從第一項接到最後一項；選單還開著、正在看的不換
+    const tabSeq = await menuWalk(win, ['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowUp']);
+    ok('E162 頁籤右鍵 ↑↓：淡色點不了的跳過、從第一項往上接到最後一項、選單還開著',
+      same(tabSeq, ['close', 'others', 'all', 'others', 'close', 'copy']) && await shown('#tabMenu') && (await curTab('#noteTabs')) === 'tm4', JSON.stringify(tabSeq));
     await win.keyboard.press('Escape');
     ok('E83 Esc：選單收起來', await waitFor(async () => !(await shown('#tabMenu'))));
     await tabOf('#noteTabs', 'tm3').locator('.noteName').click();
@@ -2866,6 +2878,19 @@ async function run(tmpRoot) {
     await win.click(row(mdB), { button: 'right' });
     await win.click('#mdMenu button[data-act="unpin"]');
     ok('E84 不釘這個資料夾：從清單拿掉、檔案還在', await waitFor(async () => !(await mdKeys()).includes(mdB)) && fs.existsSync(path.join(mdB, 'README.md')));
+    // E162（文件檢視清單）：↑↓ 換一項（見 開發筆記 D214）——.md 上：游標在第一項（藏著的「用瀏覽器開」跳過）；↓ 跳過中間藏著的釘那一類、
+    // 到底接回第一項；↑ 從第一項接到最後一項；Enter 按游標在的那項（複製相對路徑）
+    await listQuiet(win, '#mdTree');   // 不釘之後清單重畫：等畫完才按右鍵（D144）
+    fs.rmSync(clipFile, { force: true });
+    await win.click(row(pA('子/README.md')), { button: 'right' });
+    await waitFor(() => shown('#mdMenu'));
+    const mdSeq = await menuWalk(win, ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp']);
+    ok('E162 文件檢視清單右鍵 ↑↓：藏起來的跳過、到頭接另一頭；選單還開著、那行還框著',
+      same(mdSeq, ['reveal', 'copy', 'rel', 'del', 'reveal', 'del', 'rel']) && await shown('#mdMenu') && same(await sels(), [pA('子/README.md')]), JSON.stringify(mdSeq));
+    const mdHint = await win.textContent('#statusKeys');
+    ok('E162 游標在選單項目上：狀態列寫「↑↓ 換一項」', mdHint.includes('↑↓ 換一項'), mdHint);
+    await win.keyboard.press('Enter');
+    ok('E162 文件檢視清單右鍵 Enter：按游標在的那項（複製相對路徑）、選單收起來', await waitFor(() => clip() === '子/README.md') && !(await shown('#mdMenu')), String(clip()));
     await win.click('#actJournal');
     await waitFor(() => shown('#q'));
     }

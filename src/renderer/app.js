@@ -4564,6 +4564,7 @@ const HINTS = [
   ['#mdTree, #mdTree .nlName', [['↑↓', L('換一行')], ['←→', L('收起／打開')], ['Enter', L('留下來')], [L('右鍵'), L('選單')], ['Ctrl+P', L('找文件')]]],
   ['.shot-name-in', [['Enter', L('留下來')], ['Esc', L('取消')]]],   // 截圖取名（見 開發筆記 D129）
   ['.noteAskBtns button', [['←→', L('換按鈕')], ['Enter', L('按藍色那顆')], ['Esc', L('取消')]]],   // 詢問框（見 開發筆記 D201）
+  ['[role="menu"] button', [['↑↓', L('換一項')], ['Enter', L('按那一項')], ['Esc', L('收起來')]]],   // 右鍵選單、排序、設定的選單（見 開發筆記 D214）
 ];
 // 游標不在上面那些輸入框時
 const HINT_DEFAULT = [['Ctrl+F', L('搜尋')], ['Alt+← / Alt+→', L('換日')], ['Alt+Home', L('今天')], ['Ctrl+Z', L('復原')]];
