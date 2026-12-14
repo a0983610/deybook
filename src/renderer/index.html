@@ -515,12 +515,13 @@
   </section>
 
   <!-- 截圖（見 開發筆記 D129）：點頁籤列的「截圖」，中間換成這塊（沒有自己的左欄；開著剪貼簿時照樣放剪貼簿）。
-       上面一列：＋ 截圖、截圖資料夾在哪、開啟資料夾、變更資料夾…、清掉 N 天前的（不常用，放最右邊；先問一次）；
+       上面一列：＋ 截圖、3 秒後截圖（先縮到工作列，D215）、截圖資料夾在哪、開啟資料夾、變更資料夾…、清掉 N 天前的（不常用，放最右邊；先問一次）；
        底下是縮圖：保留的在最上面（可以收起來，預設收起來，D142），編號的照日期分段、新的在前；滑過出現複製、留下來（取名搬進 保留\），點縮圖放大看（#shotBig）；
        縮圖、放大看按右鍵是 #shotMenu（複製、列印，D142）；拖一個框選好幾張（.picked，D143）。單張不刪，要刪靠「清掉 N 天前的」 -->
   <section id="shotPane">
     <div id="shotBar">
       <button id="shotNew" type="button" class="primary" title="框選畫面的一塊，可以畫框、箭頭；完成就存成下一號，也複製到剪貼簿">＋ 截圖</button>
+      <button id="shotLater" type="button" title="daybook 先縮到工作列，3 秒後才框選：倒數時可以去別的程式打開選單、滑過叫出提示；截完回到 daybook">3 秒後截圖</button>
       <span id="shotDir"></span>
       <button id="shotOpen" type="button" title="用檔案總管打開截圖資料夾">開啟資料夾</button>
       <button id="shotPick" type="button" title="換一個放截圖的資料夾（原本的不動，編號接下去）">變更資料夾…</button>

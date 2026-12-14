@@ -6923,6 +6923,26 @@ async function run(tmpRoot) {
     await finished(() => cap.keyboard.press('Enter'));
     ok('E94 新資料夾的第一張：照用過的最大號接下去（641，不從 1 開始）', await waitFor(() => fs.existsSync(path.join(shots13b, '641.png'))) && set13().shotNo === 641
       && !fs.existsSync(path.join(shots13b, '1.png')) && fs.existsSync(f640));
+
+    // E163：3 秒後截圖（D215）——一般小鈕、在「＋ 截圖」右邊；按了約 3 秒後才蓋那層（倒數中再按「＋ 截圖」不開第二輪），框好 Enter 存成下一號（642）、提示。
+    // 安靜跑不縮到工作列、不還原（D052），那兩下只有真的螢幕上走得到。倒數中的「＋ 截圖」用 DOM click：完整跑時主視窗縮在工作列，Playwright 的 click 等不到畫面穩定
+    const later163 = await w.evaluate(() => { const r = id => document.getElementById(id).getBoundingClientRect();
+      return { right: r('shotLater').left >= r('shotNew').right, h: [r('shotLater'), r('shotOpen')].map(x => Math.round(x.height)) }; });
+    ok('E163 「3 秒後截圖」：一般小鈕（跟「開啟資料夾」一樣高）、在「＋ 截圖」右邊', later163.right && later163.h[0] === later163.h[1], JSON.stringify(later163));
+    const t163 = Date.now();
+    const p163 = app13.ctx.waitForEvent('page', { timeout: 8000 }).then(c => ({ c, ms: Date.now() - t163 }));
+    await w.click('#shotLater');
+    await new Promise(r => setTimeout(r, 1000));
+    await w.evaluate(() => document.getElementById('shotNew').click());
+    const r163 = await p163;
+    cap = r163.c;
+    await cap.waitForFunction(() => typeof frame !== 'undefined' && !!frame, null, { timeout: 8000 });
+    const caps163 = app13.ctx.pages().filter(p => p.url().endsWith('capture.html')).length;
+    ok('E163 按了 3 秒以上才蓋那層；倒數中再按「＋ 截圖」沒有開第二輪', r163.ms >= 3000 && caps163 === 1, JSON.stringify({ ms: r163.ms, caps163 }));
+    await drag(0, 0, 20, 20);
+    await finished(() => cap.keyboard.press('Enter'));
+    ok('E163 框好 Enter：存成下一號（642）、提示', await waitFor(async () => fs.existsSync(path.join(shots13b, '642.png')) && set13().shotNo === 642
+      && (await toast13()).includes('642.png')), JSON.stringify([fs.readdirSync(shots13b), await toast13()]));
     await w.click('#actJournal');
     ok('E89 點「日記本」：回到日記', await waitFor(async () => await w.isVisible('#center') && await w.isHidden('#shotPane')));
     await w.click('#infoBtn');   // 說明在日記的標題列（記事本、文件檢視、截圖頁看不到）

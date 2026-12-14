@@ -3326,12 +3326,15 @@ $('shotView').addEventListener('click', e => {
   if (!e.target.closest('.shot, summary')) shotPickSet([]);   // 點空白處：取消選取
 }, true);
 $('shotView').addEventListener('keydown', e => { if (e.key === 'Escape' && shotPick.size) { e.preventDefault(); shotPickSet([]); } });
-$('shotNew').addEventListener('click', () => act(async () => {
-  const r = await api.shotCapture();
+/* 「＋ 截圖」、「3 秒後截圖」（later：先縮到工作列，3 秒後才框選，截完回到前面，見 開發筆記 D215） */
+const shotTake = later => act(async () => {
+  const r = await api.shotCapture(later);
   if (!r) return;
   toast(L('存成 {file}，也複製到剪貼簿了', { file: r.rel }));
   if (shotMode()) await refreshShots();
-}));
+});
+$('shotNew').addEventListener('click', () => shotTake(false));
+$('shotLater').addEventListener('click', () => shotTake(true));
 /* 清掉 N 天前的：先問一次（幾月幾日以前、幾張，主程序算），確定才丟資源回收筒；天數記在這台電腦 */
 try { const d = localStorage.getItem('daybook.shotDays'); if (d) $('shotDays').value = d; } catch { /* 讀不到就 30（index.html 的預設） */ }
 function shotCleanAsk(on, msg) {

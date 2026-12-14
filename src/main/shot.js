@@ -171,14 +171,21 @@ function setupIpc({ win, settings, shotDir, shotNo, localToday, sys, argShotImag
   }
   /* 「＋ 截圖」：daybook 自己先變透明（不藏起來：還是最前面的程式，蓋上去那層才拿得到鍵盤），等畫面換掉再抓每個螢幕，
      蓋一層讓使用者框選、畫框箭頭 → 存、複製。取消回 null；正在截的時候再按也回 null。
-     SHOT_HIDE_MS：變透明到抓畫面中間等多久（Claude 定的；真的螢幕上 daybook 有沒有被截進去還沒量過，見 D129） */
+     SHOT_HIDE_MS：變透明到抓畫面中間等多久（Claude 定的；真的螢幕上 daybook 有沒有被截進去還沒量過，見 D129）
+     later：「3 秒後截圖」（見 開發筆記 D215）——先縮到工作列（焦點交回後面那個程式，倒數時可以去打開選單、滑過叫出提示），
+     等 SHOT_LATER_MS 再照上面一樣變透明、抓；截完、取消都還原回到前面（跟「＋ 截圖」一樣）。倒數時再按也回 null */
   const SHOT_HIDE_MS = 150;
+  const SHOT_LATER_MS = 3000;
   let shooting = false;
-  ipcMain.handle('shot:capture', async () => {
+  ipcMain.handle('shot:capture', async (_, later) => {
     if (shooting || !win() || win().isDestroyed()) return null;
     shooting = true;
     let png = null;
     try {
+      if (later) {
+        if (!argQuietWindow) win().minimize();   // 安靜跑不動視窗（縮小、還原會動到焦點，D052），只等
+        await new Promise(r => setTimeout(r, SHOT_LATER_MS));
+      }
       win().setOpacity(0);
       await new Promise(r => setTimeout(r, SHOT_HIDE_MS));
       const frames = argShotImage ? fakeFrames(argShotImage) : await grabScreens();
@@ -186,6 +193,7 @@ function setupIpc({ win, settings, shotDir, shotNo, localToday, sys, argShotImag
     } finally {
       shooting = false;
       if (!win().isDestroyed()) {
+        if (later && !argQuietWindow && win().isMinimized()) win().restore();
         win().setOpacity(1);
         if (!argQuietWindow) win().focus();   // 安靜跑不搶焦點（D052）
       }

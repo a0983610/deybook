@@ -79,9 +79,9 @@ contextBridge.exposeInMainWorld('daybook', {
   onMdOpen: fn => ipcRenderer.on('md:open', (_, file, hash) => fn(file, hash)),   // .html 裡點了連到別份文件的連結（D122）：開成頁籤；hash 是 # 後面的（D159）
   docFind: (op, arg) => ipcRenderer.invoke('doc:find', op, arg),   // .html 找字（D149）：主程序在 iframe 裡跑 shared/docfind.js 的 pageOp，回 { q, n, at }
   // 截圖（見 開發筆記 D129）：一張用截圖資料夾裡的相對路徑 rel 認（639.png、保留/名稱.png）。shotList 回 { dir, today, items（編號的）, kept（保留的）}，
-  // 每張 { rel, name, mtimeMs, day }；shotCapture 蓋一層框選，存好回 { name, rel }、取消回 null；shotClean 的 dry 只算不丟，回 { cut, n }
+  // 每張 { rel, name, mtimeMs, day }；shotCapture 蓋一層框選，存好回 { name, rel }、取消回 null（later：先縮到工作列、3 秒後才框選，D215）；shotClean 的 dry 只算不丟，回 { cut, n }
   shotList: () => ipcRenderer.invoke('shots:list'),
-  shotCapture: () => ipcRenderer.invoke('shot:capture'),
+  shotCapture: later => ipcRenderer.invoke('shot:capture', !!later),
   shotCopy: rel => ipcRenderer.invoke('shot:copy', rel),                 // 一張給 rel（圖＋檔案）；框選好幾張給 [rel…]（只放檔案，D143）
   shotKeep: (rel, name) => ipcRenderer.invoke('shot:keep', rel, name),   // 取名搬進 保留\，回傳新的 rel
   shotPrint: rel => ipcRenderer.invoke('shot:print', rel),               // 跳系統的列印對話框（D142）
