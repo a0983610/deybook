@@ -440,7 +440,7 @@ textarea {
 /* 記事本（見 開發筆記 D102）：上面一排頁籤照 VS Code 編輯器的頁籤，正在看的那個跟文字框同底色；
    × 在正在看的那個、和滑過的那個上才出現（位置先留著，出現時名稱不會跳） */
 #notePane, #mdPane, #shotPane { grid-column: 2 / -1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-/* 截圖頁（D129）：上面一列照匯出列的樣子；縮圖一格至少 200px、自動排；滑過出現複製、留下來、刪除（照剪貼簿的卡片） */
+/* 截圖頁（D129）：上面一列照匯出列的樣子；縮圖一格至少 200px、自動排；滑過出現複製、編輯、留下來（照剪貼簿的卡片） */
 #shotBar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 16px; border-bottom: 1px solid var(--line); background: var(--panel); font-size: 13px; }
 #shotBar button { padding: 2px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
 #shotBar button.primary { border-color: var(--accent); background: var(--accent); color: #fff; }

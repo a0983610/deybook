@@ -3191,6 +3191,7 @@ function shotCard(s) {
     el('span', 'shot-time', kept ? s.day : `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`));
   const tools = el('div', 'actions shot-tools');
   tools.append(button('shot-copy', L('複製'), () => act(async () => { await api.shotCopy(s.rel); toast(L('已複製 {name}', { name: s.name })); })));
+  tools.append(button('shot-edit', L('編輯'), () => shotEdit(s.rel)));
   if (!kept) tools.append(button('shot-keep', L('留下來'), () => shotKeepForm(box, s)));   // 單張不刪，要刪靠「清掉 N 天前的」（D142）
   box.append(open, foot, tools);
   box.addEventListener('contextmenu', e => {   // 右鍵選單（見下面 shotMenu）；正在取名的不出
@@ -3205,6 +3206,14 @@ function shotCard(s) {
   });
   return box;
 }
+/* 編輯已存的圖（見 開發筆記 D216）：主程序蓋一層，工具跟截圖一樣；畫好蓋掉原本的（原本的在資源回收筒）。從放大看按的，放大看換成改好的 */
+const shotEdit = rel => act(async () => {
+  if (!await api.shotEdit(rel)) return;
+  toast(L('{file} 改好了，也複製到剪貼簿了；改之前的在資源回收筒', { file: rel.replace('/', '\\') }));
+  await refreshShots();
+  const s = [...shotPad.list.kept, ...shotPad.list.items].find(x => x.rel === rel);
+  if (s && !$('shotBig').hidden && $('shotBig').dataset.rel === rel) shotBig(s);
+});
 /* 留下來：名稱那格換成輸入框，Enter 取名搬進 保留\、Esc 取消；名稱不行（同名、不能用的字）提示、框留著 */
 function shotKeepForm(box, s) {
   const input = el('input', 'shot-name-in');
@@ -3250,8 +3259,8 @@ $('shotBig').addEventListener('contextmenu', e => {
   shotMenuAt = { rels: [$('shotBig').dataset.rel], big: true };
   shotMenu.open(e.clientX, e.clientY);
 });
-/* 右鍵選單（D142）：縮圖、放大看按右鍵：複製（一張是圖＋檔案，同滑過的複製）、列印…（跳系統的列印對話框）。
-   框選了好幾張、在選到的上面按：「複製 N 張」（只放檔案），列印藏起來（D143）。按右鍵的那張縮圖框起來，選單收起來就拿掉 */
+/* 右鍵選單（D142）：縮圖、放大看按右鍵：複製（一張是圖＋檔案，同滑過的複製）、編輯（同滑過的編輯，D216）、列印…（跳系統的列印對話框）。
+   框選了好幾張、在選到的上面按：「複製 N 張」（只放檔案），編輯、列印藏起來（D143）。按右鍵的那張縮圖框起來，選單收起來就拿掉 */
 let shotMenuAt = null;   // { rels, big }：對哪幾張（畫面上的順序）、是不是從放大看叫出來的
 const shotCardOf = rel => [...$('shotView').querySelectorAll('.shot')].find(c => c.dataset.rel === rel);
 const shotNameOf = rel => rel.split('/').pop().replace(/\.png$/i, '');
@@ -3260,7 +3269,7 @@ const shotMenu = makeMenu('shotMenu', {
   show(m, x, y) {
     const n = shotMenuAt.rels.length;
     m.querySelector('[data-act="copy"]').textContent = n > 1 ? L('複製 {n} 張', { n }) : L('複製');
-    m.querySelector('[data-act="print"]').hidden = n > 1;
+    for (const a of ['edit', 'print']) m.querySelector(`[data-act="${a}"]`).hidden = n > 1;
     if (!shotMenuAt.big && n === 1) shotCardOf(shotMenuAt.rels[0])?.classList.add('sel');
     placeMenu(m, x, y);
   },
@@ -3268,6 +3277,7 @@ const shotMenu = makeMenu('shotMenu', {
   back: shotMenuBack,
   pick(what) {
     const at = shotMenuAt;
+    if (what === 'edit') shotEdit(at.rels[0]);
     if (what === 'print') act(() => api.shotPrint(at.rels[0]));
     if (what === 'copy') act(async () => {
       if (at.rels.length > 1) { await api.shotCopy(at.rels); toast(L('已複製 {n} 張（放的是檔案，跟檔案總管複製一樣）', { n: at.rels.length })); }
@@ -4572,7 +4582,7 @@ const HINTS = [
 // 游標不在上面那些輸入框時
 const HINT_DEFAULT = [['Ctrl+F', L('搜尋')], ['Alt+← / Alt+→', L('換日')], ['Alt+Home', L('今天')], ['Ctrl+Z', L('復原')]];
 const HINT_MD = [['Ctrl+F', L('找字')], ['F3', L('下一個')], ['Ctrl+P', L('找文件')], ['', L('文件檢視：只看不改，檔案在外面改了會自己更新')]];   // 文件檢視（D118、D122）：日記那幾個在這裡沒用；Ctrl+F 是找字（D147、D149）、F3（D150）、Ctrl+P（D158）
-const HINT_SHOT = [['', L('截圖：點縮圖放大看，滑過出現複製、留下來，按右鍵可以複製、列印；拖一個框選好幾張，右鍵一起複製；框選時 Enter 完成、Esc 不截了')]];   // 截圖頁（D129）
+const HINT_SHOT = [['', L('截圖：點縮圖放大看，滑過出現複製、編輯、留下來，按右鍵可以複製、編輯、列印；拖一個框選好幾張，右鍵一起複製；框選時 Enter 完成、Esc 不截了')]];   // 截圖頁（D129）
 function statusHints() {
   const a = document.activeElement;
   const hit = a && HINTS.find(([sel]) => a.matches(sel));

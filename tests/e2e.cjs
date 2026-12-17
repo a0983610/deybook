@@ -97,7 +97,7 @@ function makePng(w, h, fill) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', require('zlib').deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 /* 讀 png 的像素（E90 驗截出來的圖）：只認 8 bit、不交錯的 RGB／RGBA（Chromium 存的是這種），五種過濾都解。
-   回 { w, h, at(x, y) → [r, g, b] }；畫面的 canvas 讀 shot:// 的圖會被當成跨來源，所以在這裡自己解 */
+   回 { w, h, at(x, y) → [r, g, b]、alpha(x, y) }；畫面的 canvas 讀 shot:// 的圖會被當成跨來源，所以在這裡自己解 */
 function readPng(buf) {
   let p = 8, w = 0, h = 0, type = 0;
   const idat = [];
@@ -121,7 +121,7 @@ function readPng(buf) {
       out[y * stride + x] = (line[x] + pred) & 0xff;
     }
   }
-  return { w, h, at: (x, y) => [...out.subarray((y * w + x) * bpp, (y * w + x) * bpp + 3)] };
+  return { w, h, at: (x, y) => [...out.subarray((y * w + x) * bpp, (y * w + x) * bpp + 3)], alpha: (x, y) => (bpp === 4 ? out[(y * w + x) * bpp + 3] : 255) };
 }
 /* 資料夾快照：相對路徑 → 修改時間；資料夾不在就是 null */
 function snapshot(dir) {
@@ -6603,9 +6603,9 @@ async function run(tmpRoot) {
     // 只點一下不算框；拉框；畫框（藍色那塊）、箭頭（紅畫到藍）、再一個框，Ctrl+Z 拿掉最後那個；Enter 存。再來一次 Esc 不截；再一次框外重新框、按「完成」
     for (let i = 0; i < 2; i++) await w.keyboard.press('Control+=');
     ok('E90 前提：主視窗放大到 125%', await waitFor(() => w.evaluate(() => Math.abs(devicePixelRatio - 1.25) < 0.01)));
-    const openCap = async () => {
+    const openCap = async (press = () => w.click('#shotNew')) => {   // press：編輯已存的圖從別的地方按（E164）
       const p = app13.ctx.waitForEvent('page', { timeout: 8000 });
-      await w.click('#shotNew');
+      await press();
       const c = await p;
       await c.waitForFunction(() => typeof frame !== 'undefined' && !!frame, null, { timeout: 8000 });
       return c;
@@ -6755,7 +6755,7 @@ async function run(tmpRoot) {
     ok('E92 複製：剪貼簿是那張圖、也放那個檔（路徑有中文）', await waitFor(() => fs.readFileSync(clip13).equals(tiny)
       && clipUri() === require('url').pathToFileURL(path.join(shots13, '保留', '舊的.png')).href), clipUri());
     const toolNames = await w.$$eval('#shotView .shot-tools button', bs => [...new Set(bs.map(b => b.textContent))].sort());
-    ok('E92 單張沒有刪除（編號的、保留的都沒有；要刪靠清掉 N 天前的）：滑過只有複製、留下來', same(toolNames, ['留下來', '複製'].sort()), JSON.stringify(toolNames));
+    ok('E92 單張沒有刪除（編號的、保留的都沒有；要刪靠清掉 N 天前的）：滑過只有複製、編輯、留下來', same(toolNames, ['留下來', '編輯', '複製'].sort()), JSON.stringify(toolNames));
     fs.writeFileSync(path.join(shots13, '保留', '長.png'), makePng(60, 3000, () => [0, 0, 255, 255]));   // 很長的圖：不縮的話要印三頁以上
     await waitFor(async () => (await names()).includes('長'));
     await shotCard('保留/長.png').click({ button: 'right' });
@@ -6849,8 +6849,8 @@ async function run(tmpRoot) {
     await pickTwo();
     ok('E113 從 640 左上外面拖到 638 中間：兩張都選起來', same(await picked(), ['640.png', '638.png']), JSON.stringify(await picked()));
     await shotCard('638.png').click({ button: 'right' });
-    ok('E113 在選到的上面按右鍵：「複製 2 張」、沒有列印', await waitFor(() => w.isVisible('#shotMenu'))
-      && (await w.textContent('#shotMenu [data-act="copy"]')) === '複製 2 張' && await w.isHidden('#shotMenu [data-act="print"]'));
+    ok('E113 在選到的上面按右鍵：「複製 2 張」、沒有編輯、列印', await waitFor(() => w.isVisible('#shotMenu'))
+      && (await w.textContent('#shotMenu [data-act="copy"]')) === '複製 2 張' && await w.isHidden('#shotMenu [data-act="edit"]') && await w.isHidden('#shotMenu [data-act="print"]'));
     await w.click('#shotMenu [data-act="copy"]');
     ok('E113 複製 2 張：只放檔案（沒有圖）、兩個檔照畫面上的順序、提示幾張', await waitFor(async () => clipUri() === [fileUrl('640.png'), fileUrl('638.png')].join('\r\n')
       && fs.readFileSync(clip13).length === 0 && (await toast13()).includes('已複製 2 張')), clipUri());
@@ -6862,8 +6862,8 @@ async function run(tmpRoot) {
     ok('E113 Esc：取消選取', (await picked()).length === 0 && await w.isHidden('#shotBig'), JSON.stringify(await picked()));
     await pickTwo();
     await shotCard('401.png').click({ button: 'right' });
-    ok('E113 在沒選到的上面按右鍵：取消選取，選單是一張的（複製、列印…）', await waitFor(() => w.isVisible('#shotMenu')) && (await picked()).length === 0
-      && (await w.textContent('#shotMenu [data-act="copy"]')) === '複製' && await w.isVisible('#shotMenu [data-act="print"]'));
+    ok('E113 在沒選到的上面按右鍵：取消選取，選單是一張的（複製、編輯、列印…）', await waitFor(() => w.isVisible('#shotMenu')) && (await picked()).length === 0
+      && (await w.textContent('#shotMenu [data-act="copy"]')) === '複製' && await w.isVisible('#shotMenu [data-act="edit"]') && await w.isVisible('#shotMenu [data-act="print"]'));
     await w.click('#shotMenu [data-act="copy"]');
     ok('E113 右鍵的複製（一張）：圖＋檔案，跟滑過的複製一樣', await waitFor(() => fs.readFileSync(clip13).equals(tiny) && clipUri() === fileUrl('401.png')), clipUri());
     // 保留那段收起來時（D143〈後續〉）：收起來就取消選取裡面的；收著時拖，框不到裡面的（看不到的卡片位置不是 0，疊在底下的縮圖那裡）
@@ -6892,6 +6892,93 @@ async function run(tmpRoot) {
     await waitFor(() => w.isHidden('#shotBig'));
     await w.click('#shotView summary');   // 打開回去，後面照舊
     await waitFor(async () => (await kept13()).open);
+
+    // E164：編輯已存的圖（D216）——保留的一張很寬的（4000×400，左上角 100×100 透明，10 天前）從滑過的「編輯」：整張就是框好的、縮到螢幕放得下；
+    // 圖外面拉不重新框；畫框、直線，打字再 Ctrl+Z；Enter 蓋掉原本的（大小、透明照原本，原本的進 --trash-dir，還在原本那天，編號不跳）。
+    // 640 從放大看右鍵：照實際大小；畫了按 Esc、沒畫按 Enter 都不動檔案；畫了按「完成」放大看換成改好的。不是圖檔的：提示、不蓋那層
+    const rel164 = '保留/寬.png', wide164 = path.join(shots13, '保留', '寬.png');
+    const png164 = makePng(4000, 400, (x, y) => (x < 100 && y < 100 ? [0, 0, 0, 0] : [0, 0, 255, 255]));
+    fs.writeFileSync(wide164, png164);
+    fs.utimesSync(wide164, daysAgo(10), daysAgo(10));
+    const card164 = () => shotCard(rel164).evaluate(c => ({ time: c.querySelector('.shot-time').textContent, src: c.querySelector('img').src, w: c.querySelector('img').naturalWidth }));
+    await waitFor(async () => (await names()).includes('寬') && (await card164()).time === localIso(daysAgo(10)));
+    const was164 = { names: await names(), card: await card164() };
+    cap = await openCap(() => shotBtn(rel164, '.shot-edit'));
+    const now164 = () => cap.evaluate(() => ({ state, types: shapes.map(s => s.type).join(), sel: { ...sel }, win: [innerWidth, innerHeight], dpr: devicePixelRatio,
+      size: document.getElementById('size').textContent, hint: !document.getElementById('hint').hidden, tools: !document.getElementById('tools').hidden, done: document.getElementById('tDone').title }));
+    const a164 = await now164(), s164 = a164.sel, k164 = s164.w / 4000;
+    ok('E164 滑過的「編輯」：蓋一層，整張圖就是框好的（工具列出來、寫原本的大小），「完成」寫蓋掉原本的', a164.state === 'edit' && a164.tools && !a164.hint && a164.types === ''
+      && a164.size === '4000 × 400' && a164.done.includes('蓋掉原本的'), JSON.stringify(a164));
+    ok('E164 太寬的縮到螢幕放得下、放正中間、四邊有留（48px）', Math.abs(s164.x - 48) <= 1 && Math.abs(s164.x * 2 + s164.w - a164.win[0]) <= 1 && s164.y >= 47
+      && Math.abs(s164.y * 2 + s164.h - a164.win[1]) <= 1 && Math.abs(s164.h / s164.w - 0.1) < 0.001, JSON.stringify(a164));
+    const at164 = (x, y) => [s164.x + x * k164, s164.y + y * k164];   // 圖上的像素 → 那層的位置
+    await drag(s164.x + 300, s164.y - 40, s164.x + 400, s164.y - 10);
+    ok('E164 在圖外面拉：不重新框、沒多畫', same(await now164(), a164), JSON.stringify(await now164()));
+    await cap.click('#tRect');
+    await drag(...at164(1000, 100), ...at164(1500, 300));
+    await cap.click('#tText');
+    await cap.mouse.click(...at164(3000, 200));
+    await cap.keyboard.type('AB');
+    await cap.keyboard.press('Enter');
+    const withText = (await now164()).types;
+    await cap.keyboard.press('Control+z');
+    await cap.click('#tLine');
+    await drag(...at164(2000, 200), ...at164(2500, 200));
+    ok('E164 畫框、打字、直線都能用，Ctrl+Z 拿掉打的字', withText === 'rect,text' && (await now164()).types === 'rect,line', JSON.stringify([withText, await now164()]));
+    const ink164 = await cap.evaluate(() => { const r = ratio(); return shapes.map(s => [s.x1 * r.x, s.y1 * r.y, s.x2 * r.x, s.y2 * r.y].map(Math.round)); });   // 畫的位置換成圖上的像素
+    await finished(() => cap.keyboard.press('Enter'));
+    ok('E164 Enter：提示改好了', await waitFor(async () => (await toast13()).includes('保留\\寬.png 改好了')), await toast13());
+    const buf164 = fs.readFileSync(wide164), p164 = readPng(buf164);
+    ok('E164 存的還是原本的大小（4000×400，不是縮小的）、透明的地方還是透明', p164.w === 4000 && p164.h === 400 && p164.alpha(50, 50) === 0 && p164.alpha(200, 200) === 255,
+      JSON.stringify([p164.w, p164.h, p164.alpha(50, 50), p164.alpha(200, 200)]));
+    const red164 = (x, y) => { const c = p164.at(x, y); return c[0] > 180 && c[1] < 120 && c[2] < 120; };
+    const [r164, l164] = ink164;
+    ok('E164 畫的在圖上對的位置：框的左邊、直線的中間是紅的，框裡面、拿掉的字那裡還是藍的', [r164[0] - 1000, r164[1] - 100, r164[2] - 1500, r164[3] - 300, l164[0] - 2000, l164[2] - 2500].every(d => Math.abs(d) <= 5)
+      && red164(r164[0], 200) && red164(2250, l164[1]) && same(p164.at(1250, 200), [0, 0, 255])
+      && (() => { for (let y = 120; y < 280; y++) for (let x = 2990; x < 3100; x++) if (!same(p164.at(x, y), [0, 0, 255])) return false; return true; })(), JSON.stringify(ink164));
+    ok('E164 改之前的丟資源回收筒（一模一樣）；改好的也複製到剪貼簿（圖＋檔案）', fs.existsSync(path.join(trash13, '寬.png')) && fs.readFileSync(path.join(trash13, '寬.png')).equals(png164)
+      && await waitFor(() => fs.readFileSync(clip13).equals(buf164) && clipUri() === fileUrl(rel164)), clipUri());
+    ok('E164 沒多出一張、編號不跳，還在原本那天；縮圖換成改好的（網址不一樣、讀得到）', same(await names(), was164.names) && set13().shotNo === 640 && await waitFor(async () => {
+      const c = await card164();
+      return c.time === was164.card.time && c.src !== was164.card.src && c.w === 4000;
+    }), JSON.stringify([await names(), await card164(), was164]));
+
+    await shotCard('640.png').locator('.shot-open').click();
+    await waitFor(() => w.isVisible('#shotBig'));
+    const old640 = fs.readFileSync(f640), bigSrc = () => w.getAttribute('#shotBigImg', 'src'), src640 = await bigSrc();
+    const editBig = () => openCap(async () => { await w.click('#shotBigImg', { button: 'right' }); await w.click('#shotMenu [data-act="edit"]'); });
+    const still640 = async () => fs.readFileSync(f640).equals(old640) && !fs.existsSync(path.join(trash13, '640.png')) && fs.readFileSync(clip13).equals(buf164)
+      && await w.isVisible('#shotBig') && (await bigSrc()) === src640;
+    cap = await editBig();
+    const b164 = await now164();
+    ok('E164 放大看右鍵「編輯」：是那張（80×80），照實際大小、不放大', b164.size === '80 × 80' && Math.abs(b164.sel.w * b164.dpr - 80) < 0.01, JSON.stringify(b164));
+    const mid164 = [b164.sel.x + 10, b164.sel.y + 40, b164.sel.x + 60, b164.sel.y + 40];
+    await drag(...mid164);
+    await finished(() => cap.keyboard.press('Escape'));
+    await sleep(300);
+    ok('E164 畫了按 Esc：不改了——檔案、資源回收筒、剪貼簿都不動，放大看留著', await still640());
+    cap = await editBig();
+    await finished(() => cap.keyboard.press('Enter'));
+    await sleep(300);
+    ok('E164 什麼都沒畫按 Enter：也不動檔案', await still640());
+    cap = await editBig();
+    await drag(...mid164);
+    await finished(() => cap.click('#tDone'));
+    ok('E164 畫了按「完成」：放大看換成改好的；改之前的在資源回收筒', await waitFor(async () => (await bigSrc()) !== src640 && await w.isVisible('#shotBig')
+      && (await w.evaluate(() => document.getElementById('shotBig').dataset.rel)) === '640.png')
+      && !fs.readFileSync(f640).equals(old640) && fs.existsSync(path.join(trash13, '640.png')) && fs.readFileSync(path.join(trash13, '640.png')).equals(old640), await bigSrc());
+    await w.keyboard.press('Escape');
+    await waitFor(() => w.isHidden('#shotBig'));
+
+    const bad164 = path.join(shots13, '保留', '壞的.png');
+    fs.writeFileSync(bad164, 'not a png');
+    await waitFor(async () => (await names()).includes('壞的'));
+    await shotCard('保留/壞的.png').click({ button: 'right' });
+    await w.click('#shotMenu [data-act="edit"]');
+    ok('E164 不是圖檔的：提示打不開、不蓋那層、檔案不動', await waitFor(async () => (await toast13()).includes('打不開'))
+      && !app13.ctx.pages().some(p => p.url().endsWith('capture.html')) && fs.readFileSync(bad164, 'utf8') === 'not a png', await toast13());
+    for (const f of [bad164, wide164]) fs.unlinkSync(f);   // 後面照舊
+    await waitFor(async () => !(await names()).some(n => ['壞的', '寬'].includes(n)));
 
     // E93：外面放進來的跟著出現；清掉 7 天前的——先問（取消不動）、確定才丟：7 天前（含）以前的編號截圖，6 天前的、今天的、保留的不動；沒有可清的提示
     for (const [f, ago] of [['402.png', 8], ['403.png', 6]]) { const p = path.join(shots13, f); fs.writeFileSync(p, tiny); fs.utimesSync(p, daysAgo(ago), daysAgo(ago)); }

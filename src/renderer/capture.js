@@ -4,6 +4,7 @@
    用哪個工具記在這台電腦（localStorage，跟主視窗同一個來源；D130），下次打開照上次的。
    文字（D207）：在框裡點一下打字（紅字白邊、大／中／小），打好的字點一下改、拖著搬（不管現在是哪個工具）。
    完成（Enter）：框裡那塊連畫上去的組成 png 交給主程序（存成下一號、複製）。Esc 任何時候都是不截了（打字中只放棄那段字）。
+   編輯已存的圖（D216）也是這層：整張圖當成「框好的那塊」放在正中間，一開始就能畫，不能重新框；完成是蓋掉原本的。
    座標都用 CSS px（這層不跟主視窗的縮放，e2e E90 量過）；組圖時照畫面實際像素和 CSS px 的比例換算，高 DPI 的螢幕截出來也是實際像素
    ============================================================ */
 'use strict';
@@ -15,10 +16,11 @@ const MIN = 3;             // 比這個小的框、線當作只是點一下
 const SIZES = { s: 16, m: 24, l: 36 };   // 字的大小（CSS px）：小、中、大（D207）
 const SIZE_BTN = { s: 'tSizeS', m: 'tSizeM', l: 'tSizeL' };
 const FONT = '"Microsoft JhengHei UI", "Microsoft JhengHei", sans-serif';   // 跟 capture.css 的 body 一樣
+const PAD = 48;            // 編輯已存的圖時四邊至少留多少（CSS px）：放得下工具列、大小（D216）
 
 const bg = $('bg');
 const ed = $('textIn');    // 打字的框（字透明，看到的字是 #ink 畫的，D207）
-let frame = null;          // { width, height }：這個螢幕的實際像素
+let frame = null;          // { width, height, saved }：這個螢幕的實際像素；saved 是在編輯已存的圖（D216），寬高是那張圖的
 let state = 'idle';        // idle 還沒框｜selecting 拉框中｜edit 框好了｜drawing 畫框、箭頭中｜placing 「文字」按下去了｜moving 在字上按下去了｜typing 打字中｜saving 送出去了
 let sel = null;            // 框的範圍 { x, y, w, h }（CSS px）
 let anchor = null;         // 拉框的起點
@@ -35,6 +37,7 @@ let textSize = 'm';        // 新的字用哪個大小（記在這台電腦，D2
 async function init() {
   const f = await api.frame();
   if (!f) return api.cancel();
+  if (f.png) return openSaved(f.png);
   const { width, height } = f;
   const src = f.data, px = new Uint8ClampedArray(width * height * 4);
   for (let i = 0; i < px.length; i += 4) {
@@ -49,8 +52,26 @@ async function init() {
   frame = { width, height };
   api.ready();
 }
+/* 編輯已存的圖（D216）：圖放在正中間、整張就是框好的那塊。照實際大小，螢幕放不下才縮小（不放大）；存的時候照圖原本的像素組，不會變小 */
+async function openSaved(png) {
+  const img = await createImageBitmap(new Blob([png]));
+  const { width, height } = img;
+  bg.width = width;
+  bg.height = height;
+  bg.getContext('2d').drawImage(img, 0, 0);
+  const k = Math.min(1 / (devicePixelRatio || 1), (innerWidth - PAD * 2) / width, (innerHeight - PAD * 2) / height);
+  const w = width * k, h = height * k;
+  sel = { x: Math.round((innerWidth - w) / 2), y: Math.round((innerHeight - h) / 2), w, h };
+  Object.assign(bg.style, { left: sel.x + 'px', top: sel.y + 'px', width: w + 'px', height: h + 'px' });
+  $('tCancel').title = L('不改了（Esc）');
+  $('tDone').title = L('蓋掉原本的（原本的丟到資源回收筒）、複製到剪貼簿（Enter）');
+  frame = { width, height, saved: true };
+  state = 'edit';
+  render();
+  api.ready();
+}
 
-const ratio = () => ({ x: frame.width / innerWidth, y: frame.height / innerHeight });
+const ratio = () => (frame.saved ? { x: frame.width / sel.w, y: frame.height / sel.h } : { x: frame.width / innerWidth, y: frame.height / innerHeight });
 const pt = e => ({ x: Math.max(0, Math.min(innerWidth, e.clientX)), y: Math.max(0, Math.min(innerHeight, e.clientY)) });
 const inSel = p => sel && p.x >= sel.x && p.x <= sel.x + sel.w && p.y >= sel.y && p.y <= sel.y + sel.h;
 const mark = () => past.push(JSON.stringify(shapes));
@@ -204,7 +225,8 @@ ed.addEventListener('input', () => {
 /* 游標：字上面是搬、選了「文字」在框裡是打字（D207） */
 function cursorAt(p) {
   if (state === 'moving') return press.moved ? 'move' : '';
-  if (state !== 'edit' || !inSel(p)) return '';
+  if (state !== 'edit') return '';
+  if (!inSel(p)) return frame.saved ? 'default' : '';   // 編輯已存的圖：圖外面不能框（D216）
   if (textAt({ x: p.x - sel.x, y: p.y - sel.y })) return 'move';
   return tool === 'text' ? 'text' : '';
 }
@@ -227,6 +249,8 @@ addEventListener('pointerdown', e => {
       shapes.push({ type: tool, x1: q.x, y1: q.y, x2: q.x, y2: q.y });
       state = 'drawing';
     }
+  } else if (frame.saved) {
+    return;   // 編輯已存的圖：在圖外面按不重新框（D216）
   } else {
     api.claim();
     anchor = p;
@@ -283,17 +307,18 @@ function undo() {
   shapes = JSON.parse(past.pop());
   render();
 }
-/* 完成：從停住的畫面切出框的那塊（實際像素），畫上框、箭頭、字，組成 png 送回主程序 */
+/* 完成：從停住的畫面切出框的那塊（實際像素；編輯已存的圖是整張），畫上框、箭頭、字，組成 png 送回主程序 */
 async function done() {
   if (state === 'typing') commitText();   // 打字中按「完成」：這段字先放好
   if (!sel || state !== 'edit') return;
+  if (frame.saved && !shapes.length) return api.cancel();   // 什麼都沒畫：檔案不動（D216）
   state = 'saving';
-  const r = ratio();
+  const r = ratio(), o = frame.saved ? { x: 0, y: 0 } : sel;
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(sel.w * r.x));
   c.height = Math.max(1, Math.round(sel.h * r.y));
   const g = c.getContext('2d');
-  g.drawImage(bg, Math.round(sel.x * r.x), Math.round(sel.y * r.y), c.width, c.height, 0, 0, c.width, c.height);
+  g.drawImage(bg, Math.round(o.x * r.x), Math.round(o.y * r.y), c.width, c.height, 0, 0, c.width, c.height);
   g.scale(r.x, r.y);
   drawShapes(g, shapes);
   const blob = await new Promise(res => c.toBlob(res, 'image/png'));

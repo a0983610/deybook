@@ -2,6 +2,7 @@
    截圖的框選（見 開發筆記 D129）：每個螢幕蓋一層無邊框、在最上層的視窗（renderer/capture.html），
    底下是按下去那一刻抓的畫面（停住）；使用者拉框、畫框和箭頭，按完成把框裡那塊組成 png 傳回來。
    一次只有一輪；Esc、取消、其中一層被關掉都算取消。
+   編輯已存的圖（D216）用同一層：只蓋一個螢幕，底下是那張圖，畫好組成 png 傳回來蓋掉原本的。
    存檔、複製、截圖頁的清單和動作、shot:// 網址在下面的 setupIpc（D190 從 main.js 搬來）
    ============================================================ */
 'use strict';
@@ -57,6 +58,7 @@ function fakeFrames(file) {
 let cur = null;   // 正在截的這一輪：{ wins: Map(webContents.id → { win, frame, show }), resolve }
 
 /* 蓋上去、等使用者截完：回傳組好的 png（Buffer），取消回 null。
+   frames 一個螢幕一個（frameOf）；編輯已存的圖只有一個 { bounds, png（那個檔的內容）}（D216）。
    quiet：測試安靜跑，蓋的那層也放到螢幕外、不搶焦點（D052）；ignoreMouse：完整跑時不收真的滑鼠（D080）。
    主視窗調過的縮放（Ctrl+=，D042）不會套到這層（e2e E90 量過：主視窗 125% 時這層照 100%） */
 function capture(frames, { quiet, ignoreMouse }) {
@@ -72,11 +74,11 @@ function capture(frames, { quiet, ignoreMouse }) {
         webPreferences: { preload: PRELOAD, contextIsolation: true, nodeIntegration: false, sandbox: true },
       });
       const id = w.webContents.id;
-      // 畫面畫好了（shot:ready）才顯示，不會先閃一下黑的；滑鼠在的那個螢幕拿焦點，Esc、Enter 才按得到
+      // 畫面畫好了（shot:ready）才顯示，不會先閃一下黑的；滑鼠在的那個螢幕拿焦點（只蓋一個螢幕時就是它），Esc、Enter 才按得到
       const show = () => {
         if (quiet) return w.showInactive();
         w.show();
-        if (cursor.x >= b.x && cursor.x < b.x + b.width && cursor.y >= b.y && cursor.y < b.y + b.height) w.focus();
+        if (frames.length === 1 || cursor.x >= b.x && cursor.x < b.x + b.width && cursor.y >= b.y && cursor.y < b.y + b.height) w.focus();
       };
       cur.wins.set(id, { win: w, frame: f, show });
       w.setAlwaysOnTop(true, 'screen-saver');   // 蓋過工作列
@@ -97,8 +99,12 @@ function finish(png) {
 }
 
 const mine = e => cur && cur.wins.get(e.sender.id);
-// 這一層的畫面：主程序 → 蓋的那層（像素很多，只給要的那一層）
-ipcMain.handle('shot:frame', e => { const x = mine(e); return x ? { width: x.frame.width, height: x.frame.height, data: x.frame.data } : null; });
+// 這一層的畫面：主程序 → 蓋的那層（像素很多，只給要的那一層）；編輯已存的圖給的是 { png }，那層自己解（透明的地方才留得住，D216）
+ipcMain.handle('shot:frame', e => {
+  const x = mine(e);
+  if (!x) return null;
+  return x.frame.png ? { png: x.frame.png } : { width: x.frame.width, height: x.frame.height, data: x.frame.data };
+});
 ipcMain.on('shot:ready', e => { const x = mine(e); if (x && !x.win.isDestroyed()) x.show(); });
 // 在某一層開始拉框：其他螢幕的框拿掉（一次只框一塊）
 ipcMain.on('shot:claim', e => {
@@ -199,6 +205,31 @@ function setupIpc({ win, settings, shotDir, shotNo, localToday, sys, argShotImag
       }
     }
     return png ? await saveShot(png) : null;
+  });
+  /* 編輯已存的圖（見 開發筆記 D216）：daybook 在的那個螢幕蓋一層、放那張圖，工具跟截圖一樣；按完成蓋掉原本的檔、複製。
+     原本的先丟資源回收筒再寫（同外觀包的編輯 D213）：畫錯了救得回來。取消、什麼都沒畫、正在截的時候回 false，檔案不動。
+     修改時間留著原本的（+1 毫秒）：截圖頁照它分日期、「清掉 N 天前的」照它算，改過的還在原本那天；差的那 1 毫秒讓縮圖網址的 ?v= 不一樣，才會重抓 */
+  ipcMain.handle('shot:edit', async (_, rel) => {
+    const f = shotFile(rel);
+    if (shooting || !win() || win().isDestroyed()) return false;
+    if (nativeImage.createFromPath(f).isEmpty()) throw new Error(L('「{name}」打不開，可能不是圖檔或壞掉了', { name: rel }));
+    const { mtimeMs } = fs.statSync(f);
+    shooting = true;
+    let png = null;
+    try {
+      const { bounds } = screen.getDisplayMatching(win().getBounds());
+      png = await capture([{ bounds, png: fs.readFileSync(f) }], { quiet: argQuietWindow, ignoreMouse: argIgnoreMouse });
+    } finally {
+      shooting = false;
+      if (!argQuietWindow && !win().isDestroyed()) win().focus();   // 安靜跑不搶焦點（D052）
+    }
+    if (!png) return false;
+    if (fs.existsSync(f)) await sys.trash(f);   // 編輯時在外面被刪掉、改名了：畫好的照樣存成原本的名稱
+    fs.writeFileSync(f, png);
+    const t = new Date(mtimeMs + 1);
+    fs.utimesSync(f, t, t);
+    await copyShot(f, png);
+    return true;
   });
   ipcMain.handle('shots:list', () => listShots());
   ipcMain.handle('shot:copy', (_, rel) => (Array.isArray(rel) ? copyShotFiles(rel.map(shotFile)) : copyShot(shotFile(rel))));   // 一張：圖＋檔案；好幾張（陣列）：只放檔案（D143）

@@ -82,6 +82,7 @@ contextBridge.exposeInMainWorld('daybook', {
   // 每張 { rel, name, mtimeMs, day }；shotCapture 蓋一層框選，存好回 { name, rel }、取消回 null（later：先縮到工作列、3 秒後才框選，D215）；shotClean 的 dry 只算不丟，回 { cut, n }
   shotList: () => ipcRenderer.invoke('shots:list'),
   shotCapture: later => ipcRenderer.invoke('shot:capture', !!later),
+  shotEdit: rel => ipcRenderer.invoke('shot:edit', rel),                 // 蓋一層畫框箭頭打字，畫好蓋掉原本的、複製，回 true；取消、沒畫回 false（D216）
   shotCopy: rel => ipcRenderer.invoke('shot:copy', rel),                 // 一張給 rel（圖＋檔案）；框選好幾張給 [rel…]（只放檔案，D143）
   shotKeep: (rel, name) => ipcRenderer.invoke('shot:keep', rel, name),   // 取名搬進 保留\，回傳新的 rel
   shotPrint: rel => ipcRenderer.invoke('shot:print', rel),               // 跳系統的列印對話框（D142）
