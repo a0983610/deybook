@@ -524,7 +524,7 @@ async function importFile() {
     plan = await imp.planImport(text, has, host, pickFormatOf);
   } catch (e) {
     const off = list.filter(x => x.state === 'disabled').length;
-    if (e.unknownFormat && off) e.message += L('（有 {n} 個擴充還沒啟用：左下角齒輪「設定」的「格式」）', { n: off });
+    if (e.unknownFormat && off) e.message += L('（有 {n} 個擴充還沒啟用：左下角齒輪「設定」的「擴充」）', { n: off });
     throw e;
   } finally {
     if (host) host.kill();

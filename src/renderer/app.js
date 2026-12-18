@@ -4754,8 +4754,8 @@ $('info').addEventListener('click', e => {
   if (b) act(() => api.openLocation(b.dataset.open));
 });
 
-/* ---------- 格式頁（見 開發筆記 D055、D056、D078）：齒輪「設定」的「格式」（D092）。內建的匯入、匯出格式，裝了幾個擴充，請 AI 寫一個新的格式。
-   擴充資料夾裡的每個擴充列在另一張（「管理擴充…」，D085），蓋在格式頁上面，可以搜尋。
+/* ---------- 格式頁（見 開發筆記 D055、D056、D078）：齒輪「設定」的「格式」（D092）。內建的匯入、匯出格式，請 AI 寫一個新的格式。
+   擴充資料夾裡的每個擴充列在另一張（D085），齒輪「設定」的「擴充…」打開（D220），可以搜尋。
    擴充的名稱、格式是別人的 package.json 寫的，一律放 textContent。
    未啟用的按「啟用」先展開提醒，再按「確定啟用」才真的啟用 ---------- */
 const aiKind = () => ($('fmt').dataset.ai === 'export' ? 'export' : 'import');   // 要 AI 寫匯入還是匯出（D079）
@@ -4801,8 +4801,6 @@ function renderExts(r) {
   }));
   $('extNone').hidden = r.exts.length > 0;
   filterList($('extTable'), $('extFind'), $('extNoHit'));
-  // 格式頁上的摘要（D085）
-  $('extSum').textContent = r.exts.length ? L('已裝 {n} 個、啟用 {on} 個', { n: r.exts.length, on: r.exts.filter(x => x.state === 'enabled').length }) : L('還沒有裝');
 }
 /* 按了一列裡的鈕。展開／收起「確定啟用」「確定刪除」那塊（packAsk）：一次只開一塊，開著的那塊的按鈕先藏起來 */
 function extAction(b) {
@@ -4932,9 +4930,9 @@ $('fmtClose').addEventListener('click', closeFmt);
 $('fmt').addEventListener('click', e => {
   if (e.target === $('fmt')) closeFmt();   // 點外面關掉
 });
-// 擴充的清單另開一張（D085；共用的在 packs.js，D185）：點外面只關這張，回到格式頁
+// 擴充的清單另開一張（D085；共用的在 packs.js，D185）：齒輪「設定」的「擴充…」打開（D220，原本是格式頁的「管理擴充…」）
 const { close: closeExtList } = packList({
-  page: 'extList', table: 'extTable', find: 'extFind', noHit: 'extNoHit', dir: 'fExt', manage: 'extManage', closeBtn: 'extListClose',
+  page: 'extList', table: 'extTable', find: 'extFind', noHit: 'extNoHit', dir: 'fExt', manage: 'extBtn', closeBtn: 'extListClose',
   load: () => api.extList(), render: renderExts, action: extAction,
 });
 
@@ -5493,8 +5491,8 @@ escLayers([
   mdMenu,   // 文件檢視清單：游標回那一行（D121）
   launchMenu,   // 常用：游標回那一張（D134）
   sortMenu,   // 清單的排序：游標回排序鈕（D132）
-  [['extList', 'skinList'], () => { closeExtList(); closeSkinList(); }],   // 擴充、外觀包的清單蓋在格式頁、外觀頁上面：先只關它，回到底下那頁（D085）
-  [['help', 'info', 'fmt', 'skin', 'lang', 'hotkey'], () => { toggleHelp(false); closeInfo(); closeFmt(); closeSkin(); closeLang(); closeHotkey(); }],
+  [['skinList'], closeSkinList],   // 外觀包的清單蓋在外觀頁上面：先只關它，回到底下那頁（D085）
+  [['help', 'info', 'fmt', 'extList', 'skin', 'lang', 'hotkey'], () => { toggleHelp(false); closeInfo(); closeFmt(); closeExtList(); closeSkin(); closeLang(); closeHotkey(); }],   // 擴充的清單自己一張（D220）
   flagSelLayer,   // 標記清單的多選：上面都沒開著才取消選取（D197）
 ]);
 

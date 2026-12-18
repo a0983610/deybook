@@ -39,7 +39,7 @@ function pickFormat(text, more = []) {
     throw err;
   }
   const formats = andList(hit.map(formatName));
-  const err = new Error(hit.some(f => f.ext) ? L('這個檔同時像{formats}，分不出要用哪一種；可以到左下角齒輪「設定」的「格式」停用擴充', { formats })
+  const err = new Error(hit.some(f => f.ext) ? L('這個檔同時像{formats}，分不出要用哪一種；可以到左下角齒輪「設定」的「擴充」停用擴充', { formats })
     : L('這個檔同時像{formats}，分不出要用哪一種', { formats }));
   err.candidates = hit;
   throw err;

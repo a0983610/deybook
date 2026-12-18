@@ -191,7 +191,7 @@ function setupIpc({ extDir, extEnabled, setExtEnabled, scanExts, sys, stopPage }
     const map = { ...extEnabled() };
     if (on) {
       const x = scanExts().find(e => e.name === name);
-      if (!x || x.state !== 'disabled') throw new Error(L('這個擴充現在不能啟用，關掉「格式」再打開看看'));
+      if (!x || x.state !== 'disabled') throw new Error(L('這個擴充現在不能啟用，關掉「擴充」再打開看看'));
       map[name] = x.version;
     } else {
       delete map[name];
@@ -205,7 +205,7 @@ function setupIpc({ extDir, extEnabled, setExtEnabled, scanExts, sys, stopPage }
      刪的是設定檔記著啟用的、而且沒有同名的留著，就一起停用：不然之後放進同名的會自己變成已啟用 */
   ipcMain.handle('ext:delete', async (_, folder) => {
     const x = scanExts().find(e => e.folder === folder);
-    if (!x) throw new Error(L('找不到這個擴充，關掉「格式」再打開看看'));
+    if (!x) throw new Error(L('找不到這個擴充，關掉「擴充」再打開看看'));
     if (x.state !== 'broken') stopPage(x.name);   // 後台先關（D219）：程式檔要丟掉了。壞掉的 name 可能跟好的同名，不關到別人的
     await sys.trash(path.join(extDir(), x.folder));
     const map = { ...extEnabled() };
