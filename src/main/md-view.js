@@ -183,9 +183,12 @@ function setupIpc({ win, mdRoots, setMdRoots, pickMdDir, timesOf, openOut, sys }
      所以在網頁裡放監聽記時間（DOC_HOOKS，isTrusted 的才算，網頁的程式假造不出來），要開的時候回頭問（問要換頁的那個 frame；開新視窗 Electron 沒給是哪個，問正在看的）。
      開過的 .html 每份留一個 iframe（D155）：正在看的是網址跟 docAllowed（畫面最後讀的那份）一樣的那個，#段落不算 */
   const docFrame = () => (win() && !win().isDestroyed() ? win().webContents.mainFrame.frames.find(f => f.url.split('#')[0] === docAllowed) || null : null);
-  async function docNavByUser(url, f = docFrame()) {
-    const t = f ?await f.executeJavaScript('window.__daybookInput || 0').catch(() => 0) : 0;
-    if (Date.now() - t < 1000) docNav(url);
+  /* 開新視窗（沒給 frame）：正在看的 .html 和擴充頁（D221，extpage:，同一套監聽）都問，取最近點過的那個 */
+  const pageFrames = () => (win() && !win().isDestroyed() ? win().webContents.mainFrame.frames.filter(f => f.url.startsWith('extpage:')) : []);
+  async function docNavByUser(url, f) {
+    const frames = f ? [f] : [docFrame(), ...pageFrames()].filter(Boolean);
+    const ts = await Promise.all(frames.map(x => x.executeJavaScript('window.__daybookInput || 0').catch(() => 0)));
+    if (Date.now() - Math.max(0, ...ts) < 1000) docNav(url);
   }
   /* .html 的捲軸照畫面的（見 開發筆記 D164）：值抄 style.css 的捲軸那段（D077），改的話兩邊一起改；寬度跟 .md 那塊一樣 10px。
      亮暗照 prefers-color-scheme：iframe 的跟著 nativeTheme.themeSource，就是畫面切的那個（theme:set）。

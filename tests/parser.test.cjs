@@ -1335,36 +1335,50 @@ async function run() {
     check('M3 選格式時取消 → 回 null', pn, null);
     ok('M3 沒給 choose → 照舊報錯', (pr || '').includes('分不出'), pr);
 
-    /* PG1：擴充頁的 package.json（見 開發筆記 D219）——contributes.pages、engines.daybookPage，每種壞法都造一個 */
+    /* PG1：擴充頁的 package.json（見 開發筆記 D219、D221）——contributes.pages（id、label、page、icon）、engines.daybookPage，每種壞法都造一個 */
     {
       const pgRoot = tmpDir();
-      const mkPage = (folder, pkg = {}) => {
+      const mkPage = (folder, pkg = {}, files = ['p.html']) => {
         const d = path.join(pgRoot, folder);
         fs.mkdirSync(d);
         fs.writeFileSync(path.join(d, 'package.json'), JSON.stringify({ name: folder, version: '1.0.0', engines: { daybook: '^' + appV, daybookPage: 1 },
-          contributes: { pages: [{ id: 'main', label: folder + ' 頁' }] }, ...pkg }));
+          contributes: { pages: [{ id: 'main', label: folder + ' 頁', page: 'p.html' }] }, ...pkg }));
         fs.writeFileSync(path.join(d, 'index.js'), '');
+        for (const f of files) { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), ''); }
       };
+      const pg = (id, more = {}) => ({ id, label: '頁' + id, page: 'p.html', ...more });
       mkPage('a-page');
-      mkPage('b-both', { contributes: { pages: [{ id: 'p-1', label: '頁一' }, { id: 'p-2', label: '頁二' }], importFormats: [{ id: 'f', label: '格式', hint: 'h', extensions: ['txt'] }] } });
+      mkPage('b-both', { contributes: { pages: [pg('p-1', { page: 'ui\\one.html', icon: './ui/one.svg' }), pg('p-2')], importFormats: [{ id: 'f', label: '格式', hint: 'h', extensions: ['txt'] }] } },
+        ['p.html', 'ui/one.html', 'ui/one.svg']);
       mkPage('c-name', { name: 'C_Page' });
       mkPage('d-noapi', { engines: { daybook: '^' + appV } });
-      mkPage('e-badid', { contributes: { pages: [{ id: 'Main', label: 'x' }] } });
-      mkPage('f-dupid', { contributes: { pages: [{ id: 'a', label: 'x' }, { id: 'a', label: 'y' }] } });
-      mkPage('g-nolabel', { contributes: { pages: [{ id: 'a' }] } });
+      mkPage('e-badid', { contributes: { pages: [pg('Main')] } });
+      mkPage('f-dupid', { contributes: { pages: [pg('a'), pg('a')] } });
+      mkPage('g-nolabel', { contributes: { pages: [{ id: 'a', page: 'p.html' }] } });
       mkPage('h-newapi', { engines: { daybook: '^' + appV, daybookPage: 99 } });
       mkPage('i-fmtonly', { name: 'I_Fmt', engines: { daybook: '^' + appV }, contributes: { importFormats: [{ id: 'f', label: '格式', hint: 'h', extensions: ['txt'] }] } });
+      // D221：page、icon 的路徑——沒寫、跑出資料夾、絕對路徑、daybook 留著的 _daybook/、不是 .html／.svg、檔案不在
+      for (const [folder, more] of [['j-nopage', { page: undefined }], ['k-up', { page: '../p.html' }], ['l-abs', { page: 'C:\\x\\p.html' }],
+        ['m-reserved', { page: '_daybook/p.html' }], ['n-notsvg', { icon: 'i.png' }], ['o-nohtml', { page: 'p.txt' }]]) mkPage(folder, { contributes: { pages: [pg('a', more)] } });
+      mkPage('p-missing', { contributes: { pages: [pg('a', { page: 'nope.html' })] } });
+      mkPage('q-noicon', { contributes: { pages: [pg('a', { icon: 'i.svg' })] } });
       const ps = extMod.scan(pgRoot, appV, {});
       const pick = (folder, ...keys) => { const x = ps.find(e => e.folder === folder); return keys.map(k => x[k]); };
-      check('PG1 只有擴充頁也是好的擴充：未啟用；pages、介面版本照 package.json', pick('a-page', 'state', 'reason', 'pages', 'pageApi', 'formats', 'exportFormats'),
-        ['disabled', '', [{ id: 'main', label: 'a-page 頁' }], 1, [], []]);
-      check('PG1 匯入格式和擴充頁可以在同一個擴充', pick('b-both', 'state', 'pages', 'formats'),
-        ['disabled', [{ id: 'p-1', label: '頁一' }, { id: 'p-2', label: '頁二' }], [{ id: 'f', label: '格式', hint: 'h', extensions: ['txt'] }]]);
+      check('PG1 只有擴充頁也是好的擴充：未啟用；pages（沒寫 icon 是 null）、介面版本照 package.json', pick('a-page', 'state', 'reason', 'pages', 'pageApi', 'formats', 'exportFormats'),
+        ['disabled', '', [{ id: 'main', label: 'a-page 頁', page: 'p.html', icon: null }], 1, [], []]);
+      check('PG1 匯入格式和擴充頁可以在同一個擴充；路徑的 \\、./ 整理成 / 隔開', pick('b-both', 'state', 'pages', 'formats'),
+        ['disabled', [{ id: 'p-1', label: '頁p-1', page: 'ui/one.html', icon: 'ui/one.svg' }, { id: 'p-2', label: '頁p-2', page: 'p.html', icon: null }],
+          [{ id: 'f', label: '格式', hint: 'h', extensions: ['txt'] }]]);
       check('PG1 壞掉的：每一種寫原因', ['c-name', 'd-noapi', 'e-badid', 'f-dupid', 'g-nolabel'].map(f => pick(f, 'state', 'reason')),
         [['broken', '有 pages 的擴充，package.json 的 name 只能用英文小寫、數字、-'],
           ['broken', '有 pages 的擴充要寫 engines.daybookPage（擴充頁介面的版本，整數，例如 1）'],
           ['broken', 'contributes.pages 每一頁都要有 id（英文小寫、數字、-）、label'], ['broken', 'contributes.pages 的 id 重複'],
           ['broken', 'contributes.pages 每一頁都要有 id（英文小寫、數字、-）、label']]);
+      const pathErr = 'contributes.pages 每一頁都要有 page（擴充資料夾裡的 .html，相對路徑）；icon 可省，寫了要是擴充資料夾裡的 .svg';
+      check('PG1 page、icon 的路徑不對：沒寫、..、絕對路徑、_daybook/、icon 不是 .svg、page 不是 .html 都是壞掉',
+        ['j-nopage', 'k-up', 'l-abs', 'm-reserved', 'n-notsvg', 'o-nohtml'].map(f => pick(f, 'state', 'reason')), Array(6).fill(['broken', pathErr]));
+      check('PG1 page、icon 寫的檔不在：壞掉，寫哪個檔', ['p-missing', 'q-noicon'].map(f => pick(f, 'state', 'reason')),
+        [['broken', '找不到擴充頁的檔 nope.html'], ['broken', '找不到擴充頁的檔 i.svg']]);
       check('PG1 擴充頁介面的版本不認得：版本不合，寫要哪一版、這版認得哪一版', pick('h-newapi', 'state', 'reason'),
         ['incompatible', `要擴充頁介面 99，這版 daybook 認得的是 ${extMod.PAGE_API.join('、')}`]);
       check('PG1 沒有擴充頁的照舊：name 不限英文小寫、不用寫 daybookPage', pick('i-fmtonly', 'state', 'pages', 'pageApi'), ['disabled', [], null]);

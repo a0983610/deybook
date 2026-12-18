@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <!-- img-src data:：外觀包的圖由主程序讀成 data: 網址（見 開發筆記 D062）。
-     frame-src：文件檢視的 .html 在沙盒的 iframe 裡開（docview:，D122）；http、https、mailto 是讓裡面點的連結走到主程序的 will-frame-navigate
+     frame-src：文件檢視的 .html 在沙盒的 iframe 裡開（docview:，D122），擴充頁也是（extpage:，D221）；http、https、mailto 是讓裡面點的連結走到主程序的 will-frame-navigate
      （這裡擋掉的話主程序收不到，連結就沒反應），主程序除了正在看的那份一律攔下來，網址改用瀏覽器開。
      img-src shot:：截圖頁的縮圖（D129），主程序只給截圖資料夾裡的截圖 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data: shot:; frame-src docview: https: http: mailto:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data: shot:; frame-src docview: extpage: https: http: mailto:">
 <title>daybook</title>
 <script src="theme.js"></script>
 <link rel="stylesheet" href="style.css">
@@ -166,6 +166,12 @@
     <div role="group">
       <button type="button" role="menuitem" data-act="rename">改名…</button>
       <button type="button" role="menuitem" data-act="delete">刪除分類</button>
+    </div>
+  </div>
+  <!-- 擴充頁頁籤的右鍵選單（見 開發筆記 D221）：「重新載入」關掉後台、重新載入畫面（改了擴充的程式檔之後按）；樣子照常用的右鍵選單 -->
+  <div id="extTabMenu" role="menu" hidden>
+    <div role="group">
+      <button type="button" role="menuitem" data-act="reload" title="關掉這個擴充的後台、重新載入畫面：改了擴充的程式檔之後按">重新載入</button>
     </div>
   </div>
   <div id="launchMenu" role="menu" hidden>
@@ -535,6 +541,9 @@
     </div>
     <div id="shotView" tabindex="-1"></div>
   </section>
+  <!-- 擴充頁（見 開發筆記 D221）：頁籤列上擴充頁的那顆點了，中間換成它的畫面（沙盒的 iframe，extpage: 網址，app.js 建；開過的每頁留一個，切走不關）。
+       沒有自己的左欄（同截圖）；換走時固定在原本的位置、大小藏著（同文件檢視 D205），網頁捲到哪留著 -->
+  <section id="extPane"></section>
   <!-- 截圖放大看（D129）：點縮圖打開；點一下、Esc 關掉；←→ 看前後張（D206） -->
   <div id="shotBig" hidden><img id="shotBigImg" alt=""><div id="shotBigName"></div></div>
   <!-- 截圖的右鍵選單（見 開發筆記 D142）：縮圖、放大看按右鍵。樣子照常用的右鍵選單；點了收起來，Esc、點外面收起來。
@@ -761,7 +770,7 @@
         <tr><th>截圖</th><td><code id="fShots"></code><button class="openBtn" type="button" data-open="shots">開啟位置</button>
           <p>「截圖」頁截的圖：編號的（<code>639.png</code>）和留下來的（<code>保留\</code>）。不在紀錄資料夾裡，備份不包；位置在「截圖」頁換。daybook 不會自己刪，按「清掉 N 天前的」才丟到資源回收筒。</p></td></tr>
         <tr><th>設定與快取</th><td><code id="fUserData"></code><button class="openBtn" type="button" data-open="userData">開啟位置</button>
-          <p><code>settings.json</code>（記紀錄資料夾、截圖資料夾在哪、啟用了哪些擴充、哪個外觀包）、<code>extensions\</code>（擴充，見左下角齒輪「設定」的「擴充」）、<code>skins\</code>（外觀包，見「設定」的「外觀」）、<code>note-backup\</code>（記事本還沒存的內容，關掉再開還在）、文件檢視的 .html 裡程式存的資料、畫面設定（黑暗模式、縮放、縮起來、區塊大小、文字模式、日曆、搜尋紀錄），還有 Electron 自己的快取，第一次開大約 7MB。<b>安裝版解除安裝時會問要不要一起刪（丟到資源回收筒），預設不刪。</b></p></td></tr>
+          <p><code>settings.json</code>（記紀錄資料夾、截圖資料夾在哪、啟用了哪些擴充、哪個外觀包）、<code>extensions\</code>（擴充，見左下角齒輪「設定」的「擴充」）、<code>extension-data\</code>（擴充自己存的東西）、<code>skins\</code>（外觀包，見「設定」的「外觀」）、<code>note-backup\</code>（記事本還沒存的內容，關掉再開還在）、文件檢視的 .html 裡程式存的資料、畫面設定（黑暗模式、縮放、縮起來、區塊大小、文字模式、日曆、搜尋紀錄），還有 Electron 自己的快取，第一次開大約 7MB。<b>安裝版解除安裝時會問要不要一起刪（丟到資源回收筒），預設不刪。</b></p></td></tr>
         <tr><th>程式（可攜版）<span id="fPortableNow" class="now" hidden>你現在用的</span></th><td><code id="fPortable"></code><button class="openBtn" type="button" data-open="portableExe">開啟位置</button>
           <p>每次開都先解壓到 <code id="fUnpack"></code><button class="openBtn" type="button" data-open="unpack">開啟位置</button>，正常關掉會自動刪；當掉或被強制結束留下的，下次開 daybook 時會自動清掉。</p></td></tr>
         <tr><th>程式（安裝版）<span id="fInstalledNow" class="now" hidden>你現在用的</span></th><td><code id="fInstalled"></code><button class="openBtn" type="button" data-open="installed">開啟位置</button>

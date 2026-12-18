@@ -32,16 +32,17 @@ try {
    applyTabOrder 設 html 的 --ord-journal 這些，applyTabCss 產生的 CSS 照它排 */
 const TABS = ['journal', 'snip', 'note', 'md', 'shot', 'launch'];
 const TAB_FIXED = ['journal'];
-function tabOrder(saved) {
-  const o = [...new Set(String(saved || '').split(' ').filter(k => TABS.includes(k)))];
-  return [...o, ...TABS.filter(k => !o.includes(k))];
+// ids：有哪些頁籤（照預設的順序）；擴充頁讀進來之後 app.js 帶上擴充頁的再排一次（D221）
+function tabOrder(saved, ids = TABS) {
+  const o = [...new Set(String(saved || '').split(' ').filter(k => ids.includes(k)))];
+  return [...o, ...ids.filter(k => !o.includes(k))];
 }
 function applyTabOrder(o) {
   o.forEach((k, i) => document.documentElement.style.setProperty(`--ord-${k}`, String(i)));
 }
 /* 頁籤列的 CSS 照登記表產生（D218，原本在 style.css 一個 id 一條）：每個頁籤一條 order（html 的 --ord-xxx，沒調過照 TABS 的位置）；
    能藏的多一條：html 的 data-hide-tabs 有它就不顯示（頁籤列的鈕、F1 的分頁，D146、D156）；齒輪排在全部頁籤後面（D092、D151）。
-   CSP 不給 <style>，用 constructable stylesheet（adoptedStyleSheets）。ids 只能是英文小寫（直接寫進選擇器） */
+   CSP 不給 <style>，用 constructable stylesheet（adoptedStyleSheets）。ids 只能是英文小寫、數字、-、_（直接寫進選擇器；擴充頁的是 x_<擴充>_<頁>，D221） */
 const tabSheet = new CSSStyleSheet();
 function applyTabCss(ids) {
   tabSheet.replaceSync([

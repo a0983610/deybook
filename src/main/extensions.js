@@ -16,6 +16,14 @@ const EXT_RE = /^[A-Za-z0-9]+$/;   // 匯出的副檔名：存檔視窗、檔名
 /* 擴充頁（見 開發筆記 D219）：頁的 id、有頁的擴充的 name 之後拿來組頁籤列的 id、直接寫進 CSS 選擇器（D218），只給英文小寫、數字、- */
 const PAGE_ID_RE = /^[a-z0-9-]+$/;
 const PAGE_API = [1];   // 這版 daybook 認得的擴充頁介面版本（engines.daybookPage）；介面改到舊的擴充不能用才加新的號（D217）
+/* 擴充頁的畫面、圖示寫的路徑（D221）：擴充資料夾裡的相對路徑（\ 也收），整理成 / 隔開；不在資料夾裡（..、絕對路徑）、
+   放在 daybook 留著的 _daybook/ 底下（擴充頁用的 page.js 在那，pages.js）、副檔名不對都回 null */
+function pageFile(p, ext = /./) {
+  if (typeof p !== 'string' || !p.trim() || path.isAbsolute(p) || /^[\\/]/.test(p)) return null;
+  const parts = p.split(/[\\/]+/).filter(s => s && s !== '.');
+  if (!parts.length || parts.includes('..') || parts[0].toLowerCase() === '_daybook' || !ext.test(parts[parts.length - 1])) return null;
+  return parts.join('/');
+}
 
 /* engines.daybook 只認 ^X.Y.Z：第一碼一樣、而且不比 X.Y.Z 舊（第一碼是資料格式不相容才跳，見 D039） */
 function compatible(range, version) {
@@ -35,7 +43,11 @@ function readManifest(dir) {
   const m = checkManifest(pkg);
   const file = path.resolve(dir, m.main);
   if (!fs.existsSync(file)) throw new Error(L('找不到程式檔 {file}', { file: m.main }));
-  return { name: m.name, displayName: m.displayName, version: m.version, range: m.range, formats: m.formats, exportFormats: m.exportFormats, pages: m.pages, pageApi: m.pageApi, file };
+  // 擴充頁的畫面、圖示（D221）：寫了就要在
+  for (const p of m.pages) {
+    for (const f of [p.page, p.icon]) if (f && !fs.existsSync(path.join(dir, f))) throw new Error(L('找不到擴充頁的檔 {file}', { file: f }));
+  }
+  return { name: m.name, displayName: m.displayName, version: m.version, range: m.range, formats: m.formats, exportFormats: m.exportFormats, pages: m.pages, pageApi: m.pageApi, file, dir };
 }
 
 /* package.json 的欄位對不對（不碰檔案；AI 寫的擴充貼回來時也用這個，見 開發筆記 D056）。缺東西就丟錯，寫缺什麼 */
@@ -68,6 +80,10 @@ function checkManifest(pkg) {
       throw new Error(L('contributes.pages 每一頁都要有 id（英文小寫、數字、-）、label'));
     }
     if (new Set(pages.map(p => p.id)).size !== pages.length) throw new Error(L('contributes.pages 的 id 重複'));
+    // 畫面（page，.html）、圖示（icon，.svg，可省）：擴充資料夾裡的相對路徑（D221）
+    if (!pages.every(p => pageFile(p.page, /\.html?$/i) && (p.icon == null || pageFile(p.icon, /\.svg$/i)))) {
+      throw new Error(L('contributes.pages 每一頁都要有 page（擴充資料夾裡的 .html，相對路徑）；icon 可省，寫了要是擴充資料夾裡的 .svg'));
+    }
   }
   return {
     name: pkg.name,
@@ -76,7 +92,7 @@ function checkManifest(pkg) {
     range,
     formats: fmts.map(({ id, label, hint, extensions }) => ({ id, label, hint, extensions })),
     exportFormats: outs.map(({ id, label, hint, extension }) => ({ id, label, hint, extension })),
-    pages: pages.map(({ id, label }) => ({ id, label })),
+    pages: pages.map(({ id, label, page, icon }) => ({ id, label, page: pageFile(page), icon: icon == null ? null : pageFile(icon) })),
     pageApi,
     main: str(pkg.main) ? pkg.main : 'index.js',   // 沒寫跟 Node 一樣找 index.js
   };

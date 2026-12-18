@@ -535,23 +535,25 @@ function showSide(view) {
 const noteMode = () => document.documentElement.dataset.view === 'note';
 const mdMode = () => document.documentElement.dataset.view === 'md';
 const shotMode = () => document.documentElement.dataset.view === 'shot';   // 截圖（D129）：中間換成截圖頁，沒有自己的左欄
+const extMode = () => document.documentElement.dataset.view === 'ext';   // 擴充頁（D221）：中間換成擴充給的畫面，沒有自己的左欄（同截圖）
 const actClick = view => {
   if (noteMode() && view === 'journal') { setNoteMode(false); showSide(view); return; }
   if (mdMode() && view === 'journal') { setMdMode(false); showSide(view); return; }
   if (shotMode() && view === 'journal') { setShotMode(false); showSide(view); return; }
+  if (extMode() && view === 'journal') { setExtView(null); showSide(view); return; }
   if (!sideOff() && sideView() === view) setSideOff(true); else showSide(view);
 };
 /* 頁籤列的登記表（見 開發筆記 D218）：一個頁籤一筆，有哪些、順序照 theme.js 的 TABS；鈕是 #activity 裡 data-tab 那顆。
      label 名稱（外觀頁「頁籤列」那一列）、on 亮著（左邊一條線）、title 滑過的提示（照現在的狀態）、click 點了做什麼；
      中間換成它的（記事本、文件檢視、截圖）多 close：藏起來時正在看（on）就回日記（D146）。左欄那種（剪貼簿、常用）藏起來由 setHideTabs 換回日記本那格 */
 const tabBtn = k => document.querySelector(`#activity > [data-tab="${k}"]`);
-const centerOn = v => !noteMode() && !mdMode() && !shotMode() && !sideOff() && sideView() === v;   // 中間是日記、左欄開著放的是它
+const centerOn = v => !noteMode() && !mdMode() && !shotMode() && !extMode() && !sideOff() && sideView() === v;   // 中間是日記、左欄開著放的是它
 const sideOn = v => !sideOff() && sideView() === v;   // 左欄開著放的是它：剪貼簿、常用在記事本、文件檢視、截圖開著時也算（D112、D134）；'journal' 在記事本、文件檢視是它們的清單
 const TAB_DEFS = {
   journal: {
     label: L('日記本'),
     on: () => centerOn('journal'),
-    title: () => (noteMode() || mdMode() || shotMode() ? L('日記本：回到日記') : centerOn('journal') ? L('日記本：點一下收起左欄，中間大一點') : L('日記本：點一下打開左欄（搜尋、日期）')),
+    title: () => (noteMode() || mdMode() || shotMode() || extMode() ? L('日記本：回到日記') : centerOn('journal') ? L('日記本：點一下收起左欄，中間大一點') : L('日記本：點一下打開左欄（搜尋、日期）')),
     click: () => { actClick('journal'); newDay(); },
   },
   snip: {
@@ -594,8 +596,11 @@ const TAB_DEFS = {
     click: () => actClick('launch'),
   },
 };
+/* 擴充頁（D221）讀進來之後也登記進 TAB_DEFS，頁籤列排在內建的後面；allTabs 是全部（照預設的順序） */
+let extPages = [];   // api.extPages() 的：[{ tab, ext, extLabel, label, url, icon, ver }]
+const allTabs = () => [...TABS, ...extPages.map(p => p.tab)];
 function actState() {
-  for (const k of TABS) {
+  for (const k of allTabs()) {
     const b = tabBtn(k);
     b.classList.toggle('on', TAB_DEFS[k].on());
     b.title = TAB_DEFS[k].title();
@@ -3522,16 +3527,31 @@ $('sizeReset').addEventListener('click', () => {
 });
 
 /* 外觀頁「頁籤列」的列照登記表產生（見 開發筆記 D218，原本一列一列寫在 index.html）：一個頁籤一列，data-ord 是哪一個；
-   勾選框的 data-tab 是它，不能藏的（TAB_FIXED，日記本）勾著、不能改、沒有 data-tab。能藏的勾不勾由 showSkin 照記的勾 */
-$('tabBox').replaceChildren(...TABS.map(k => {
-  const row = el('div', 'tabRow'), label = el('label'), box = el('input');
-  row.dataset.ord = k;
-  box.type = 'checkbox';
-  if (TAB_FIXED.includes(k)) { box.checked = true; box.disabled = true; } else box.dataset.tab = k;
-  label.append(box, ' ' + TAB_DEFS[k].label);
-  row.append(label);
-  return row;
-}));
+   勾選框的 data-tab 是它，不能藏的（TAB_FIXED，日記本）勾著、不能改、沒有 data-tab；能藏的照記的勾（showSkin 打開時也再勾一次）。
+   每列後面 ↑↓（D151）。擴充頁讀進來、啟用、停用之後整個重建（D221），照記的順序排 */
+function buildTabRows() {
+  const hidden = (document.documentElement.dataset.hideTabs || '').split(' ');
+  $('tabBox').replaceChildren(...allTabs().map(k => {
+    const row = el('div', 'tabRow'), label = el('label'), box = el('input');
+    row.dataset.ord = k;
+    box.type = 'checkbox';
+    if (TAB_FIXED.includes(k)) { box.checked = true; box.disabled = true; } else { box.dataset.tab = k; box.checked = !hidden.includes(k); }
+    label.append(box, ' ' + TAB_DEFS[k].label);
+    const move = d => () => {
+      const o = tabRows().map(x => x.dataset.ord), i = o.indexOf(k);
+      [o[i], o[i + d]] = [o[i + d], o[i]];
+      setTabOrder(o);
+      const [b, other] = d < 0 ? [up, down] : [down, up];
+      (b.disabled ? other : b).focus();   // 列搬動時焦點會掉，放回按的那顆（搬到頂、底變灰就換另一顆），連按才搬得動
+    };
+    const up = button('openBtn tabUp', '↑', move(-1)), down = button('openBtn tabDown', '↓', move(1));
+    up.title = L('往上移');
+    down.title = L('往下移');
+    row.append(label, up, down);
+    return row;
+  }));
+  try { sortTabRows(tabOrder(localStorage.getItem('daybook.tabOrder'), allTabs())); } catch { sortTabRows(allTabs()); }
+}
 
 /* 外觀頁「頁籤列」（見 開發筆記 D146）：勾掉的頁籤藏起來，日記本不能藏。改了馬上套上（html 的 data-hide-tabs，theme.js 產生的 CSS 照它藏，D218）、
    記在這台電腦，theme.js 開頭就套上。藏的是正在看的那個：中間回日記（記事本打到一半的照樣暫存，同點「日記本」；登記表的 close）；
@@ -3545,7 +3565,7 @@ function setHideTabs(list) {
   if (!sideOff() && list.includes(sideView())) showSide('journal');
   markTabReset();
 }
-for (const b of tabBoxes()) b.addEventListener('change', () => setHideTabs(tabBoxes().filter(x => !x.checked).map(x => x.dataset.tab)));
+$('tabBox').addEventListener('change', e => { if (e.target.matches('input[data-tab]')) setHideTabs(tabBoxes().filter(x => !x.checked).map(x => x.dataset.tab)); });
 
 /* 外觀頁「頁籤列」的順序（見 開發筆記 D151）：一列一個頁籤，↑↓ 跟上、下一列換位置，日記本也能搬（藏起來的也照排）。
    改了馬上套上（theme.js 的 applyTabOrder，theme.js 產生的 CSS 照 --ord-xxx 排，D218）、記在這台電腦（跟預設一樣就記空字串），theme.js 開頭就套上。
@@ -3559,35 +3579,22 @@ function sortTabRows(o) {
 }
 function setTabOrder(o) {
   applyTabOrder(o);
-  try { localStorage.setItem('daybook.tabOrder', o.join(' ') === TABS.join(' ') ? '' : o.join(' ')); } catch { /* 記不住就算了 */ }
+  try { localStorage.setItem('daybook.tabOrder', o.join(' ') === allTabs().join(' ') ? '' : o.join(' ')); } catch { /* 記不住就算了 */ }
   sortTabRows(o);
 }
-for (const r of tabRows()) {
-  const move = d => () => {
-    const o = tabRows().map(x => x.dataset.ord), i = o.indexOf(r.dataset.ord);
-    [o[i], o[i + d]] = [o[i + d], o[i]];
-    setTabOrder(o);
-    const [b, other] = d < 0 ? [up, down] : [down, up];
-    (b.disabled ? other : b).focus();   // 列搬動時焦點會掉，放回按的那顆（搬到頂、底變灰就換另一顆），連按才搬得動
-  };
-  const up = button('openBtn tabUp', '↑', move(-1)), down = button('openBtn tabDown', '↓', move(1));
-  up.title = L('往上移');
-  down.title = L('往下移');
-  r.append(up, down);
-}
-try { sortTabRows(tabOrder(localStorage.getItem('daybook.tabOrder'))); } catch { sortTabRows(TABS); }
 
-/* 外觀頁「還原預設頁籤」（見 開發筆記 D153）：順序、勾選一起回預設（全部勾、照 TABS 排，記的都是空字串）；已經是預設就變灰。
+/* 外觀頁「還原預設頁籤」（見 開發筆記 D153）：順序、勾選一起回預設（全部勾、照預設的順序排，內建的再擴充頁的，記的都是空字串）；已經是預設就變灰。
    藏、搬都會叫到這裡（setHideTabs、sortTabRows） */
 function markTabReset() {
-  $('tabReset').disabled = !document.documentElement.dataset.hideTabs && tabRows().every((r, i) => r.dataset.ord === TABS[i]);
+  $('tabReset').disabled = !document.documentElement.dataset.hideTabs && tabRows().every((r, i) => r.dataset.ord === allTabs()[i]);
 }
 $('tabReset').addEventListener('click', () => {
   for (const b of tabBoxes()) b.checked = true;
   setHideTabs([]);
-  setTabOrder(TABS);
+  setTabOrder(allTabs());
   toast(L('已還原預設頁籤'));
 });
+buildTabRows();
 
 /* 外觀頁「字型」（見 開發筆記 D113）：介面、內容的字型，內容字的大小；改了馬上套上（theme.js 的 applyFont）、記在這台電腦，
    theme.js 開頭就套上。只記改過的，都沒改是 {}。字型清單用 Chromium 的 queryLocalFonts 讀這台電腦裝的，每次打開外觀頁重讀 */
@@ -4453,7 +4460,7 @@ document.addEventListener('keydown', e => {
     e.preventDefault();
     if (noteMode()) { if (e.shiftKey) noteSearchOpen(); else noteFindOpen(); return; }   // 記事本：找這份裡的字（D104；原本是回到日記，D102）；Ctrl+Shift+F 搜全部記事（D199）
     if (mdMode()) { mdFindOpen(); return; }   // 文件檢視：找這份裡的字（.md D147、.html D149；原本不理，D118）
-    if (shotMode()) return;   // 截圖頁沒有字（D129）：不跳去日記的搜尋框（那格藏著）
+    if (shotMode() || extMode()) return;   // 截圖頁沒有字（D129）、擴充頁的字在網頁裡（D221）：不跳去日記的搜尋框（那格藏著）
     if (sideOff() || sideView() !== 'journal') showSide('journal');   // 左欄收起來、或放的是剪貼簿時搜尋框看不到：先打開日記本（D083、D093）
     $('q').focus(); $('q').select();
   }
@@ -4624,13 +4631,14 @@ const HINTS = [
 const HINT_DEFAULT = [['Ctrl+F', L('搜尋')], ['Alt+← / Alt+→', L('換日')], ['Alt+Home', L('今天')], ['Ctrl+Z', L('復原')]];
 const HINT_MD = [['Ctrl+F', L('找字')], ['F3', L('下一個')], ['Ctrl+P', L('找文件')], ['', L('文件檢視：只看不改，檔案在外面改了會自己更新')]];   // 文件檢視（D118、D122）：日記那幾個在這裡沒用；Ctrl+F 是找字（D147、D149）、F3（D150）、Ctrl+P（D158）
 const HINT_SHOT = [['', L('截圖：點縮圖放大看，滑過出現複製、編輯、留下來，按右鍵可以複製、編輯、列印；拖一個框選好幾張，右鍵一起複製；框選時 Enter 完成、Esc 不截了')]];   // 截圖頁（D129）
+const HINT_EXT = [['', L('擴充頁：擴充給的畫面；改了擴充的程式，在頁籤上按右鍵「重新載入」')]];   // 擴充頁（D221）
 function statusHints() {
   const a = document.activeElement;
   const hit = a && HINTS.find(([sel]) => a.matches(sel));
   const noData = st.info && !st.info.dataDir;   // 還沒選資料夾（見 開發筆記 D041）
   const box = $('statusKeys');
   box.textContent = '';
-  for (const [k, d] of noData ? [['', L('先選一個資料夾放工作紀錄')]] : hit ? hit[1] : mdMode() ? HINT_MD : shotMode() ? HINT_SHOT : HINT_DEFAULT) {
+  for (const [k, d] of noData ? [['', L('先選一個資料夾放工作紀錄')]] : hit ? hit[1] : mdMode() ? HINT_MD : shotMode() ? HINT_SHOT : extMode() ? HINT_EXT : HINT_DEFAULT) {
     const s = el('span');
     if (k) s.append(el('kbd', null, k), ' ');
     s.append(d);
@@ -4690,7 +4698,7 @@ function helpNow() {
 const toggleHelp = show => {
   const open = show ?? $('help').hidden;
   if (open && $('help').hidden) {
-    $('helpTabs').append(...['common', ...tabRows().map(r => r.dataset.ord)].map(k => helpTabs().find(b => b.dataset.page === k)));
+    $('helpTabs').append(...['common', ...tabRows().map(r => r.dataset.ord)].map(k => helpTabs().find(b => b.dataset.page === k)).filter(Boolean));   // 擴充頁沒有說明頁（D221）
     helpPage(helpNow());
   }
   $('help').hidden = !open;
@@ -4808,9 +4816,9 @@ function extAction(b) {
   if (packAsk(b, [{ kind: 'on', ask: 'ask', cancel: 'cancel' }, { kind: 'del', ask: 'delAsk', cancel: 'delCancel' }])) return;
   if (b.dataset.act === 'del') {
     const name = tr.querySelector('th').firstChild.textContent;
-    return act(async () => { renderExts(await api.deleteExt(tr.dataset.folder)); toast(L('已丟到資源回收筒：{name}', { name })); });
+    return act(async () => { renderExts(await api.deleteExt(tr.dataset.folder)); toast(L('已丟到資源回收筒：{name}', { name })); await refreshExtPages(); });
   }
-  act(async () => renderExts(await api.enableExt(tr.dataset.ext, b.dataset.act === 'on')));
+  act(async () => { renderExts(await api.enableExt(tr.dataset.ext, b.dataset.act === 'on')); await refreshExtPages(); });   // 擴充頁的頁籤跟著加、拿掉（D221）
 }
 
 /* 請 AI 寫一個新的格式（見 開發筆記 D056）：貼回來的先由主程序檢查（不執行），過了才試跑（匯入選檔來拆；匯出拿資料夾裡的紀錄匯出，D079）；
@@ -4935,6 +4943,155 @@ const { close: closeExtList } = packList({
   page: 'extList', table: 'extTable', find: 'extFind', noHit: 'extNoHit', dir: 'fExt', manage: 'extBtn', closeBtn: 'extListClose',
   load: () => api.extList(), render: renderExts, action: extAction,
 });
+
+/* ---------- 擴充頁（見 開發筆記 D221）：已啟用的擴充提供的頁，頁籤列上一頁一顆（排在內建的後面）；點了中間換成它的畫面 ----------
+   一頁一筆登記進 TAB_DEFS（D218）：藏、排、Ctrl+數字、外觀頁的列照內建的那套。畫面是沙盒的 iframe（extpage: 網址，主程序給擴充資料夾裡的檔），
+   開過的每頁留一個，切走不關（後台也不關，D217）。網頁用 /_daybook/page.js（src/page-api.js）跟這裡說話：叫後台、選資料夾、跳提示；
+   這裡把後台送的事件、daybook 的顏色字型送過去。擴充頁的名稱、圖示是別人的 package.json 寫的：名稱放 textContent／屬性，圖示當遮罩 */
+let extNow = null;   // 正在看的那頁（tab）；中間是不是擴充頁看 extMode()
+const extFrame = tab => $('extPane').querySelector(`iframe[data-tab="${tab}"]`);
+// 擴充沒給圖示時用的：一塊拼圖（照頁籤列其他圖示的畫法，24×24、線寬 1.5）
+const EXT_ICON = 'data:image/svg+xml;base64,' + btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.5" stroke-linejoin="round">'
+  + '<path d="M5.75 8.75h3a2 2 0 1 1 4 0h3v3a2 2 0 1 1 0 4v3h-10z"/></svg>');
+function setExtView(tab) {
+  if (tab) {
+    if (noteMode()) noteBackup();   // 從記事本換過來：打到一半的先暫存（同截圖）
+    const p = extPages.find(x => x.tab === tab);
+    let f = extFrame(tab);
+    if (!f) {   // 第一次點開：建 iframe、開後台（D217 點開才啟動；網頁還沒叫也先開，activate 才跑得到）
+      f = el('iframe');
+      f.dataset.tab = tab;
+      f.dataset.ext = p.ext;
+      f.dataset.ver = p.ver;
+      f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups');   // 同文件檢視（D148）：程式會跑、localStorage 給用（一個擴充一個來源）；alert、表單、下載沒給
+      f.title = p.label;
+      f.src = p.url;
+      $('extPane').append(f);
+      act(() => api.pageStart(p.ext));
+    }
+    for (const x of $('extPane').children) x.classList.toggle('on', x === f);
+    extNow = tab;
+    document.documentElement.dataset.view = 'ext';
+  } else {
+    extNow = null;
+    delete document.documentElement.dataset.view;
+  }
+  try { localStorage.setItem('daybook.view', tab ? 'ext:' + tab : ''); } catch { /* 記不住就算了 */ }
+  actState();
+  statusHints();
+}
+const extDef = p => ({
+  label: p.label,
+  on: () => extMode() && extNow === p.tab,
+  title: () => L('{label}（擴充「{ext}」）：按右鍵可以重新載入', { label: p.label, ext: p.extLabel }),
+  click: () => { if (!(extMode() && extNow === p.tab)) setExtView(p.tab); },   // 沒有自己的左欄（同截圖）：開著時再點不做事
+  close: () => setExtView(null),
+});
+function extButton(p) {
+  const b = el('button', 'extTab');
+  b.type = 'button';
+  b.dataset.tab = p.tab;
+  b.setAttribute('aria-label', p.label);
+  const i = el('span');
+  i.style.setProperty('--icon', `url("${p.icon || EXT_ICON}")`);
+  b.append(i);
+  b.addEventListener('click', () => TAB_DEFS[p.tab].click());
+  b.addEventListener('contextmenu', e => { e.preventDefault(); extMenuAt = p; extTabMenu.open(e.clientX, e.clientY); });
+  return b;
+}
+/* 照主程序的清單重建擴充頁的頁籤（開起來時、啟用／停用／刪除之後、重新載入之後）：頁籤、登記表整個換；iframe 還在清單上、版本一樣的留著，
+   其他的拿掉（正在看的沒了就回日記）。藏、排的 CSS 帶上擴充頁的再套一次，外觀頁的列重建 */
+async function refreshExtPages() {
+  const list = await api.extPages();
+  for (const f of [...$('extPane').children]) {
+    if (list.some(p => p.tab === f.dataset.tab && p.ver === f.dataset.ver)) continue;
+    if (extMode() && extNow === f.dataset.tab) setExtView(null);
+    f.remove();
+  }
+  if (extMode() && !list.some(p => p.tab === extNow)) setExtView(null);
+  for (const b of $('activity').querySelectorAll('.extTab')) b.remove();
+  for (const p of extPages) delete TAB_DEFS[p.tab];
+  extPages = list;
+  for (const p of list) {
+    TAB_DEFS[p.tab] = extDef(p);
+    $('activity').insertBefore(extButton(p), $('actSettings'));
+  }
+  applyTabCss(allTabs());
+  applyTabOrder(tabOrder(localStorage.getItem('daybook.tabOrder'), allTabs()));
+  buildTabRows();
+  actState();
+}
+/* 擴充頁換走時固定在原本的位置、大小藏著（同文件檢視 D205）：開著的時候量好放在 --ext-x／y／w／h */
+new ResizeObserver(() => {
+  if (!extMode()) return;
+  const p = $('extPane'), r = p.getBoundingClientRect();
+  for (const [k, v] of [['x', r.left], ['y', r.top], ['w', r.width], ['h', r.height]]) p.style.setProperty('--ext-' + k, v + 'px');
+}).observe($('extPane'));
+/* 右鍵「重新載入」（使用者選放這裡）：關掉後台、這個擴充的畫面全部拿掉，正在看的重開一個（重開時再開後台，吃到改過的程式檔）；清單也重讀（名稱、圖示改了跟著換） */
+let extMenuAt = null;   // 按右鍵的那一頁（extPages 的）
+const extTabMenu = makeMenu('extTabMenu', {
+  show(m, x, y) { placeMenu(m, x, y); },
+  back: () => tabBtn(extMenuAt.tab)?.focus(),
+  pick(what) {
+    const p = extMenuAt;
+    if (what !== 'reload') return;
+    act(async () => {
+      await api.pageRestart(p.ext);
+      const showing = extMode() && extPages.some(x => x.ext === p.ext && x.tab === extNow) ? extNow : null;
+      for (const f of $('extPane').querySelectorAll(`iframe[data-ext="${p.ext}"]`)) f.remove();
+      await refreshExtPages();
+      if (showing && TAB_DEFS[showing]) setExtView(showing);
+      toast(L('已重新載入「{name}」', { name: p.extLabel }));
+    });
+  },
+});
+/* 顏色、字型（使用者選給變數）：daybook 的幾個 CSS 變數換成 --daybook-* 送過去（page-api.js 套在網頁的 html 上）；
+   網頁說 ready 時送一次，之後黑暗模式、字型變了再送（一樣的不送） */
+const EXT_VARS = [['--daybook-bg', '--bg'], ['--daybook-panel', '--panel'], ['--daybook-text', '--text'], ['--daybook-muted', '--muted'], ['--daybook-accent', '--accent'],
+  ['--daybook-line', '--line'], ['--daybook-font', '--ui-font'], ['--daybook-mono', '--mono'], ['--daybook-size', '--fs']];
+const extTheme = () => {
+  const cs = getComputedStyle(document.documentElement);
+  return { dark: isDark(), vars: Object.fromEntries(EXT_VARS.map(([k, v]) => [k, cs.getPropertyValue(v).trim()])) };
+};
+const extPost = (f, m) => f.contentWindow?.postMessage({ daybookPage: 1, ...m }, '*');
+let extThemeSent = '';
+function extThemeAll() {
+  const t = extTheme(), s = JSON.stringify(t);
+  if (s === extThemeSent) return;
+  extThemeSent = s;
+  for (const f of $('extPane').children) extPost(f, { theme: t });
+}
+new MutationObserver(() => requestAnimationFrame(extThemeAll)).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'style'] });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => requestAnimationFrame(extThemeAll));
+/* 網頁送來的：主程序塞的監聽（daybook：點下去、Ctrl+數字、F1）、page-api.js 的（daybookPage：叫後台、選資料夾、跳提示、ready）。
+   只認擴充頁的 iframe 送的；是哪個擴充看 iframe，不信網頁自己說的 */
+addEventListener('message', e => {
+  const f = [...$('extPane').children].find(x => x.contentWindow === e.source), m = e.data;
+  if (!f || !m || typeof m !== 'object') return;
+  if (m.daybook === 'down') { f.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); return; }   // 開著的選單照「點外面」收起來（同 D164）
+  if (m.daybook === 'actkey') { actKey(String(m.key)); return; }   // Ctrl+1～9、Alt+1～9（D168、D191）
+  if (m.daybook === 'help') { toggleHelp(); $('helpTabs').querySelector('.on')?.focus(); return; }   // F1（D037）：游標搬到快捷鍵表上，Esc、←→ 才按得到（留在網頁裡的話畫面收不到）
+  if (m.daybookPage !== 1) return;
+  const answer = p => p.then(value => extPost(f, { id: m.id, ok: true, value }), err => extPost(f, { id: m.id, ok: false, error: errMsg(err) }));
+  if (m.op === 'ready') extPost(f, { theme: extTheme() });
+  else if (m.op === 'call') answer(api.pageCall(f.dataset.ext, String(m.command), m.args));
+  else if (m.op === 'pickFolder') answer(api.pagePickFolder(f.dataset.ext, m.title));
+  else if (m.op === 'toast') toast(String(m.text));
+});
+// 後台送的事件、後台結束了：送給這個擴充開著的每一頁
+api.onPageEvent(p => {
+  for (const f of $('extPane').querySelectorAll(`iframe[data-ext="${p.ext}"]`)) extPost(f, p.type === 'exit' ? { exit: p.code } : { event: p.event, data: p.data });
+});
+// 開起來時讀擴充頁；上次關掉時在看擴充頁的（theme.js 不認得 ext:，開起來先是日記）讀到了、沒藏就打開它
+{
+  let last = '';
+  try { last = localStorage.getItem('daybook.view') || ''; } catch { /* 讀不到就日記 */ }
+  act(async () => {
+    await refreshExtPages();
+    const tab = last.startsWith('ext:') ? last.slice(4) : null;
+    if (tab && TAB_DEFS[tab] && !document.documentElement.dataset.view && !(document.documentElement.dataset.hideTabs || '').split(' ').includes(tab)) setExtView(tab);
+  });
+}
 
 /* ---------- 外觀（見 開發筆記 D062）：齒輪「設定」的「外觀」（D092）。外觀包資料夾裡的每個外觀包，一次啟用一個（只有圖、不跑程式，按一下就換）。
    背景圖淡淡蓋在整個畫面上、點得穿過去（黑暗模式暗一點，見 style.css 的 #skinBg）；
@@ -5490,6 +5647,7 @@ escLayers([
   tabMenu,   // 頁籤：游標回內容（D120）
   mdMenu,   // 文件檢視清單：游標回那一行（D121）
   launchMenu,   // 常用：游標回那一張（D134）
+  extTabMenu,   // 擴充頁的頁籤：游標回那顆（D221）
   sortMenu,   // 清單的排序：游標回排序鈕（D132）
   [['skinList'], closeSkinList],   // 外觀包的清單蓋在外觀頁上面：先只關它，回到底下那頁（D085）
   [['help', 'info', 'fmt', 'extList', 'skin', 'lang', 'hotkey'], () => { toggleHelp(false); closeInfo(); closeFmt(); closeExtList(); closeSkin(); closeLang(); closeHotkey(); }],   // 擴充的清單自己一張（D220）

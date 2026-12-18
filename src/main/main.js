@@ -38,6 +38,7 @@ app.commandLine.appendSwitch('disable-features', 'ThirdPartyStoragePartitioning'
 protocol.registerSchemesAsPrivileged([
   { scheme: 'docview', privileges: { standard: true, secure: true } },
   { scheme: 'shot', privileges: { standard: true, secure: true } },
+  { scheme: 'extpage', privileges: { standard: true, secure: true } },   // 擴充頁（D221）：extpage://<擴充的 name>/<路徑>，一個擴充一個來源
 ]);
 
 /* 啟動參數 --名稱 <路徑>（開發、測試用） */
@@ -89,6 +90,8 @@ const argIgnoreMouse = process.argv.includes('--ignore-mouse');
 const argShotImage = argPath('--shot-image');
 /* 測試用：截圖頁「變更資料夾…」不跳視窗，直接當作選了這個資料夾（見 開發筆記 D129） */
 const argPickShotDir = argPath('--pick-shot-dir');
+/* 測試用：擴充頁的 daybook.pickFolder 不跳視窗，直接當作選了這個資料夾（見 開發筆記 D221） */
+const argPickPageDir = argPath('--pick-page-dir');
 /* 測試用：截圖右鍵「列印」不跳列印對話框，印成 PDF 寫進這個檔——測試不送到使用者的印表機（見 開發筆記 D142） */
 const argPrintPdf = argPath('--print-pdf');
 /* 開檔案總管、瀏覽器、寫剪貼簿、丟資源回收筒都走這個：上面的 --open-log、--clipboard-file、--trash-dir 在裡面判斷（見 開發筆記 D176） */
@@ -115,8 +118,10 @@ const forkExtHost = () => utilityProcess.fork(path.join(__dirname, 'ext-host.js'
 });
 /* 擴充頁的後台（見 開發筆記 D217、D219）：一個擴充一個 utilityProcess（page-host.js），第一次要用才開，一直跑到 daybook 關掉、停用。
    給它存東西的資料夾在使用者資料底下的 extension-data\<名稱>（正式是 %APPDATA%\daybook\extension-data）；送給畫面的走 page:event */
+const pageExts = () => scanExts().filter(x => x.state === 'enabled' && x.pages.length);   // 已啟用、有擴充頁的
+const findPageExt = name => pageExts().find(x => x.name === name) || null;
 const pageHosts = pages.createPages({
-  find: name => scanExts().find(x => x.name === name && x.state === 'enabled' && x.pages.length) || null,
+  find: findPageExt,
   fork: ext => utilityProcess.fork(path.join(__dirname, 'page-host.js'), [], {
     serviceName: `daybook 擴充頁 ${ext.name}`,   // 不翻：程序的內部名稱
     env: { ...process.env, DAYBOOK_LANG_DIR: langDir(), DAYBOOK_LANG_ID: langId() || '' },
@@ -641,8 +646,16 @@ ipcMain.handle('files:open', async (_, key) => {
 });
 /* 「格式」頁（D055、D056、D078、D081）的 handler 在 extensions.js（D190）；extList 是擴充清單，「請 AI 寫」裝好之後也回它 */
 const { extList } = exts.setupIpc({ extDir, extEnabled, setExtEnabled, scanExts, sys, stopPage: name => pageHosts.stop(name) });
-/* 擴充頁的後台（D219）：畫面叫的 page:start、page:call 在 pages.js。daybook 關掉時 Electron 自己會關掉 utilityProcess，不另外關（D219 實測） */
-pages.setupIpc({ pages: pageHosts });
+/* 擴充頁（D219、D221）：畫面叫的 page:*、extpage: 網址、塞進網頁的監聽在 pages.js。daybook 關掉時 Electron 自己會關掉 utilityProcess，不另外關（D219 實測）。
+   選資料夾：測試帶 --pick-page-dir 時不跳視窗、直接用它 */
+const pageIpc = pages.setupIpc({
+  pages: pageHosts, find: findPageExt, enabled: pageExts, win: () => win,
+  pickDir: async (parent, title) => {
+    if (argPickPageDir) return argPickPageDir;
+    const r = await dialog.showOpenDialog(parent, { title, properties: ['openDirectory'] });
+    return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
+  },
+});
 
 /* 「外觀」頁（D062、D066、D073）的 handler 在 skins.js（D190） */
 skins.setupIpc({ win: () => win, skinDir, skinEnabled, setSkinEnabled, scanSkins, argPickImage, sys });
@@ -1149,8 +1162,15 @@ function createWindow() {
   // 文件檢視的 .html（D122）在 iframe 裡：只准載入畫面要的那一個（docAllowed），裡面點連結換頁、開新視窗都攔下來，使用者點的才交給 docNav（D148）
   win.webContents.setWindowOpenHandler(({ url }) => { doc.docNavByUser(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (url !== win.webContents.getURL()) e.preventDefault(); });
+  // 擴充頁（D221）：iframe 載入已啟用擴充的 extpage 網址放行；網頁裡換頁只准換到同一個擴充裡的（自己的別頁），其他照文件檢視的攔下來
+  const extPageOk = e => {
+    let to, from = '';
+    try { to = new URL(e.url); } catch { return false; }
+    try { from = e.frame && e.frame.url ? new URL(e.frame.url).protocol : ''; } catch { /* 剛建的 iframe 還沒有網址 */ }
+    return to.protocol === 'extpage:' && !!findPageExt(to.host) && (!from || from === 'about:' || (from === 'extpage:' && new URL(e.frame.url).host === to.host));
+  };
   win.webContents.on('will-frame-navigate', e => {
-    if (e.isMainFrame || e.url === doc.docAllowed()) return;
+    if (e.isMainFrame || e.url === doc.docAllowed() || extPageOk(e)) return;
     e.preventDefault();
     doc.docNavByUser(e.url, e.frame || undefined);
   });
@@ -1160,6 +1180,7 @@ function createWindow() {
     let f = null;
     try { f = webFrameMain.fromId(pid, rid); } catch { /* 已經沒了 */ }
     if (f && f.url.startsWith('docview:')) f.executeJavaScript(doc.DOC_HOOKS).catch(() => { /* 換頁、關掉了就算了 */ });
+    if (f && f.url.startsWith('extpage:')) f.executeJavaScript(pageIpc.PAGE_HOOKS).catch(() => { /* 換頁、關掉了就算了 */ });   // 擴充頁（D221）
   };
   win.webContents.on('did-frame-navigate', (e, url, code, text, isMainFrame, pid, rid) => { if (!isMainFrame) hookDoc(pid, rid); });
   win.webContents.on('did-frame-finish-load', (e, isMainFrame, pid, rid) => { if (!isMainFrame) hookDoc(pid, rid); });
@@ -1190,6 +1211,7 @@ app.whenReady().then(async () => {
   if (dataDir) watchData();
   doc.watchMd();
   protocol.handle('docview', doc.serveDoc);   // 文件檢視的 .html（D122）
+  protocol.handle('extpage', pageIpc.serve);   // 擴充頁（D221）
   protocol.handle('shot', shotIpc.serveShot);     // 截圖頁的縮圖（D129）
   await doc.docClear();   // .html 上次存的（D152）：開視窗、載入任何一份之前清
   createWindow();

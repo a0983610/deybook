@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Git 分支圖</title>
+<!-- daybook 擴充頁的範例：Git 分支圖（寫法見 daybook 的 README〈寫擴充頁〉）。
+     先載入 daybook 給的 page.js，才有 window.daybook；顏色、字型用 daybook 給的 --daybook-* 變數，黑暗模式會跟著換 -->
+<script src="/_daybook/page.js"></script>
+<style>
+  html { background: var(--daybook-bg, #fafaf8); color: var(--daybook-text, #1f1f1d); font: 13px var(--daybook-font, sans-serif); }
+  body { display: flex; flex-direction: column; height: 100vh; margin: 0; }
+  header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--daybook-line, #d9d7d0); background: var(--daybook-panel, #f0efeb); }
+  button { padding: 3px 10px; border: 1px solid var(--daybook-line, #d9d7d0); border-radius: 4px; background: var(--daybook-bg, #fff); color: inherit; font: inherit; cursor: pointer; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  #repo { flex: 1; overflow: hidden; color: var(--daybook-muted, #6b6a65); text-overflow: ellipsis; white-space: nowrap; }
+  #msg { color: var(--daybook-muted, #6b6a65); }
+  #graph { flex: 1; margin: 0; padding: 8px 12px; overflow: auto; font: var(--daybook-size, 14px) var(--daybook-mono, monospace); line-height: 1.5; }
+  .ref { color: var(--daybook-accent, #2f6fd6); font-weight: bold; }
+</style>
+</head>
+<body>
+<header>
+  <button id="pick" type="button">選資料夾…</button>
+  <span id="repo">還沒選資料夾</span>
+  <span id="msg"></span>
+  <button id="fetch" type="button" disabled>抓取更新</button>
+</header>
+<pre id="graph"></pre>
+<script>
+  const $ = id => document.getElementById(id);
+  // 畫分支圖：後台給的每一行，分支名稱那段（\x1f 隔開）上色；別人的 commit 訊息一律當文字放，不當 HTML
+  function show(r) {
+    $('repo').textContent = r.repo ? r.repo + (r.head ? `（目前在 ${r.head}）` : '') : '還沒選資料夾';
+    $('repo').title = r.repo || '';
+    $('fetch').disabled = !r.repo;
+    $('graph').replaceChildren(...(r.lines || []).flatMap(line => {
+      const [a, deco, b] = line.split('\x1f');
+      const ref = document.createElement('span');
+      ref.className = 'ref';
+      ref.textContent = deco || '';
+      return [a, ref, b || '', '\n'];
+    }));
+  }
+  async function run(fn) {
+    try { show(await fn()); return true; } catch (e) { $('msg').textContent = e.message; return false; }
+  }
+  $('pick').addEventListener('click', async () => {
+    const dir = await daybook.pickFolder('選一個 Git 的資料夾');
+    if (!dir) return;
+    $('msg').textContent = '';
+    run(() => daybook.call('setRepo', { repo: dir }));
+  });
+  $('fetch').addEventListener('click', async () => {
+    $('fetch').disabled = true;
+    $('msg').textContent = '抓取中…';
+    try { await daybook.call('fetch'); } catch (e) { $('msg').textContent = e.message; $('fetch').disabled = false; }
+  });
+  // 後台抓完送 'fetched'：成功就重畫分支圖
+  daybook.on('fetched', async r => {
+    $('fetch').disabled = false;
+    if (!r.ok) { $('msg').textContent = '抓取失敗：' + r.error; return; }
+    if (await run(() => daybook.call('load'))) $('msg').textContent = '已抓取更新';
+  });
+  daybook.onExit(() => { $('msg').textContent = '後台停了，再按一次會重開'; $('fetch').disabled = false; });
+  run(() => daybook.call('load'));
+</script>
+</body>
+</html>

@@ -165,6 +165,17 @@ body {
 :root[data-view="shot"]:not([data-side-view]) body { grid-template-columns: 48px 1fr; }
 :root[data-view="shot"]:not([data-side-view]) #days { display: none; }
 :root[data-view="shot"]:not([data-side-view]) #shotPane { grid-column: 2 / -1; }
+/* 擴充頁（D221）：中間換成 #extPane，沒有自己的左欄（同截圖）。換走時不 display:none（同文件檢視 D205）：固定在原本的位置、大小藏著，網頁捲到哪留著
+   （--ext-x／y／w／h，app.js 在擴充頁開著時量）。開過的每頁一個 iframe 疊在一起，正在看的那個 .on */
+#extPane { position: relative; grid-column: 2 / -1; min-width: 0; min-height: 0; }
+:root:not([data-view="ext"]) #extPane { position: fixed; left: var(--ext-x); top: var(--ext-y); width: var(--ext-w); height: var(--ext-h); }
+:root:not([data-view="ext"]) #extPane, :root:not([data-view="ext"]) #extPane * { visibility: hidden; }
+:root[data-view]:not([data-side="off"]) #extPane { grid-column: 3 / -1; }
+:root[data-view="ext"]:not([data-side-view]) body { grid-template-columns: 48px 1fr; }
+:root[data-view="ext"]:not([data-side-view]) #days { display: none; }
+:root[data-view="ext"]:not([data-side-view]) #extPane { grid-column: 2 / -1; }
+#extPane iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--bg); visibility: hidden; }
+#extPane iframe.on { visibility: visible; }
 
 /* 最左邊的頁籤列（見 開發筆記 D083）：照 VS Code 的活動列，寬 48px、一格 48px、圖示 24px；
    沒選到的淡、滑過和選到的深，選到的左邊一條 2px 的線。左欄收起來時「日記本」就不算選到（VS Code 也是） */
@@ -188,13 +199,15 @@ body {
 }
 #activity button:hover, #activity button.on { color: var(--act-fg); }
 #activity button.on::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 2px; background: var(--act-active); }
+/* 擴充頁的頁籤（D221）：圖示是擴充給的 svg（沒給用 app.js 的預設拼圖），當遮罩用，照頁籤列的顏色畫（滑過、正在看的跟著變） */
+#activity .extTab span { width: 24px; height: 24px; background: currentColor; mask: var(--icon) center / 24px 24px no-repeat; }
 /* 外觀頁「頁籤列」勾掉的藏起來（D146）、調的順序（D151）：CSS 照登記表產生，在 theme.js 的 applyTabCss（見 開發筆記 D218） */
 /* 設定齒輪（見 開發筆記 D092）：排在頁籤列最底下（VS Code 也是；order 排在全部頁籤後面，D151，也在 applyTabCss）；選單開著時跟滑過一樣深 */
 #actSettings { margin-top: auto; }
 #activity #actSettings[aria-expanded="true"] { color: var(--act-fg); }
 /* 設定的小選單：貼在齒輪右邊、底邊跟齒輪對齊（位置由 app.js 算），樣子照 VS Code 的選單；疊在提示清單那一層。
    記事清單的右鍵選單（D117）、頁籤的右鍵選單（D120）、MD 檢視清單的右鍵選單（D121）、常用的右鍵選單（D134）、截圖的右鍵選單（D142）、標記清單分類的右鍵選單（D197）同一個樣子，位置是按右鍵的地方；清單的排序選單（D132）在排序鈕底下 */
-:is(#settingsMenu, #noteMenu, #tabMenu, #mdMenu, #sortMenu, #launchMenu, #shotMenu, #flagCatMenu) {
+:is(#settingsMenu, #noteMenu, #tabMenu, #mdMenu, #sortMenu, #launchMenu, #shotMenu, #flagCatMenu, #extTabMenu) {
   position: fixed;
   z-index: 12;
   display: flex;
@@ -206,15 +219,15 @@ body {
   background: var(--bg);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
 }
-:is(#settingsMenu, #noteMenu, #tabMenu, #mdMenu, #sortMenu, #launchMenu, #shotMenu, #flagCatMenu) button { padding: 4px 20px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-:is(#settingsMenu, #noteMenu, #tabMenu, #mdMenu, #sortMenu, #launchMenu, #shotMenu, #flagCatMenu) button:hover, :is(#settingsMenu, #noteMenu, #tabMenu, #mdMenu, #sortMenu, #launchMenu, #shotMenu, #flagCatMenu) button:focus-visible { background: var(--accent-bg); outline: none; }
+:is(#settingsMenu, #noteMenu, #tabMenu, #mdMenu, #sortMenu, #launchMenu, #shotMenu, #flagCatMenu, #extTabMenu) button { padding: 4px 20px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+:is(#settingsMenu, #noteMenu, #tabMenu, #mdMenu, #sortMenu, #launchMenu, #shotMenu, #flagCatMenu, #extTabMenu) button:hover, :is(#settingsMenu, #noteMenu, #tabMenu, #mdMenu, #sortMenu, #launchMenu, #shotMenu, #flagCatMenu, #extTabMenu) button:focus-visible { background: var(--accent-bg); outline: none; }
 #shotMenu { z-index: 21; }   /* 截圖的右鍵選單（D142）：放大看（#shotBig，z-index 20）上面也叫得出來 */
 :is(#tabMenu, #sortMenu) button:disabled { background: none; color: var(--muted); cursor: default; }   /* 沒有可以關的（最右邊那個的「關閉右側」）、照名稱時的新舊：淡色、點不了（照 VS Code） */
 #sortMenu button { position: relative; }
 #sortMenu button[aria-checked="true"]::before { content: '✓'; position: absolute; left: 6px; }   /* 選到的排法打勾，在左邊空的那塊 */
 /* 選單的分類（D098）：一類一段，上面一行淡色小標題（比項目往左），類跟類中間一條線 */
-:is(#settingsMenu, #noteMenu, #tabMenu, #mdMenu, #sortMenu, #launchMenu, #shotMenu, #flagCatMenu) [role="group"] { display: flex; flex-direction: column; }
-:is(#settingsMenu, #noteMenu, #tabMenu, #mdMenu, #sortMenu, #launchMenu, #shotMenu, #flagCatMenu) [role="group"] + [role="group"] { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
+:is(#settingsMenu, #noteMenu, #tabMenu, #mdMenu, #sortMenu, #launchMenu, #shotMenu, #flagCatMenu, #extTabMenu) [role="group"] { display: flex; flex-direction: column; }
+:is(#settingsMenu, #noteMenu, #tabMenu, #mdMenu, #sortMenu, #launchMenu, #shotMenu, #flagCatMenu, #extTabMenu) [role="group"] + [role="group"] { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
 #mdMenu [role="group"][hidden] + [role="group"] { margin-top: 0; padding-top: 0; border-top: 0; }   /* 空白處只有第二類：上面那一類藏起來時不畫線 */
 #mdMenu .mmPath:not([hidden]) ~ .mmDel { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }   /* 刪除（D192）：中間那類（釘）藏著，照樣跟上面隔一條線 */
 /* 右鍵選單的快捷鍵靠右、淡色（照 VS Code） */

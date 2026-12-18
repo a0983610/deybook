@@ -6420,16 +6420,33 @@ async function run(tmpRoot) {
   fs.writeFileSync(path.join(ud165, 'settings.json'), JSON.stringify({ dataDir: data165 }));
   fs.writeFileSync(path.join(ext165, 'package.json'), JSON.stringify({ name: 'e2e-page', displayName: 'E2E 擴充頁', version: '1.0.0',
     engines: { daybook: '^' + JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version, daybookPage: 1 },
-    contributes: { pages: [{ id: 'main', label: 'E2E 頁' }] } }));
+    contributes: { pages: [{ id: 'main', label: 'E2E 頁', page: 'page.html' }] } }));
   fs.writeFileSync(path.join(ext165, 'index.js'), `const fs = require('fs'), path = require('path');
 module.exports = {
   activate(ctx) { fs.writeFileSync(path.join(ctx.dataDir, 'pid.txt'), String(process.pid)); },
   commands: { echo: a => a, push(a, ctx) { ctx.post('pushed', a); return 'ok'; }, fn: () => ({ f: () => 1, x: 1 }) },
 };`);
+  // E166 的畫面：一載入就叫 echo、收 pushed、onExit；鈕叫 push、pickFolder、toast；兩個連到外面的連結（一個 target=_blank）
+  fs.writeFileSync(path.join(ext165, 'page.html'), `<!doctype html><meta charset="utf-8"><title>E2E</title>
+<script src="/_daybook/page.js"></script>
+<p id="out"></p><p id="ev"></p><p id="picked"></p><p id="exit"></p>
+<button id="push">push</button><button id="pick">pick</button><button id="hi">hi</button>
+<a id="link" href="https://example.com/e166">link</a> <a id="blank" href="https://example.com/e166-blank" target="_blank">blank</a>
+<script>
+const $ = id => document.getElementById(id);
+daybook.call('echo', { hi: 1 }).then(v => { $('out').textContent = JSON.stringify(v); });
+daybook.on('pushed', d => { $('ev').textContent = JSON.stringify(d); });
+daybook.onExit(c => { $('exit').textContent = 'exit ' + c; });
+$('push').onclick = () => daybook.call('push', { n: 7 });
+$('pick').onclick = async () => { $('picked').textContent = String(await daybook.pickFolder('選一個')); };
+$('hi').onclick = () => daybook.toast('哈囉 E166');
+</script>`);
   const pid165 = () => { try { return Number(fs.readFileSync(path.join(ud165, 'extension-data', 'e2e-page', 'pid.txt'), 'utf8')); } catch { return null; } };
   const alive165 = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
-  const app165 = await launch(pw, ['--user-data', ud165]);
-  let pidA = null, pidB = null;
+  const picked165 = path.join(tmpRoot, 'picked165'), open165 = path.join(tmpRoot, 'open165.log');
+  fs.mkdirSync(picked165);
+  const app165 = await launch(pw, ['--user-data', ud165, '--pick-page-dir', picked165, '--open-log', open165]);
+  let pidA = null, pidB = null, pidC = null, pidD = null;
   try {
     const w = app165.page;
     const row = '#extTable tr[data-ext="e2e-page"]';
@@ -6472,12 +6489,152 @@ module.exports = {
     pidB = pid165();
     ok('E165 重新啟用再叫：開一個新的後台', same(r5, { v: 2 }) && pidB !== pidA && alive165(pidB), JSON.stringify([r5, pidA, pidB]));
     await w.keyboard.press('Escape');
-    await w.evaluate(() => window.close());   // 正常關掉（同 E119）：走 will-quit
+
+    // E166：擴充頁的殼（見 開發筆記 D221）——接著 E165（重新啟用了，後台 pidB 開著）
+    const tab = '#activity > [data-tab="x_e2e-page_main"]';
+    const view = () => w.evaluate(() => document.documentElement.dataset.view || null);
+    const pf = () => w.frames().find(f => f.url().startsWith('extpage://e2e-page/'));
+    const inPage = (sel, ms = 4000) => waitFor(async () => (await w.frameLocator('#extPane iframe.on').locator(sel).textContent({ timeout: 500 }).catch(() => '')) || null, ms);
+    const tabBox = await waitFor(() => w.evaluate(t => {
+      const b = document.querySelector(t);
+      if (!b) return null;
+      const r = b.getBoundingClientRect(), y = id => document.getElementById(id).getBoundingClientRect().top;
+      return { label: b.getAttribute('aria-label'), title: b.title, icon: b.firstChild.style.getPropertyValue('--icon').slice(0, 30), afterLaunch: r.top > y('actLaunch'), beforeGear: r.top < y('actSettings') };
+    }, tab)) || {};
+    ok('E166 啟用了：頁籤列多一顆（內建的後面、齒輪上面），名稱、滑過的提示照 package.json，沒給圖示用預設的',
+      tabBox.label === 'E2E 頁' && tabBox.title.includes('E2E 頁（擴充「E2E 擴充頁」）') && tabBox.icon.startsWith('url("data:image/svg+xml') && tabBox.afterLaunch && tabBox.beforeGear, JSON.stringify(tabBox));
+    await w.keyboard.press('Control+7');
+    ok('E166 Ctrl+7（第 7 顆）：中間換成擴充頁、頁籤亮著；網頁用 page.js 叫後台（同一個後台）', await waitFor(async () => (await view()) === 'ext')
+      && await w.$eval(tab, b => b.classList.contains('on')) && (await inPage('#out')) === '{"hi":1}' && pid165() === pidB, JSON.stringify([await view(), pid165(), pidB]));
+    const vars = () => pf().evaluate(() => [getComputedStyle(document.documentElement).getPropertyValue('--daybook-bg').trim(), document.documentElement.dataset.daybookTheme]);
+    const bg = () => w.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
+    const v0 = await waitFor(async () => { const v = await vars(); return v[0] ? v : null; }) || [];
+    const themeClick = () => w.evaluate(() => document.getElementById('themeBtn').click());   // 黑暗模式鈕在日記那塊（擴充頁開著時藏著）
+    await themeClick();
+    const v1 = await waitFor(async () => { const v = await vars(); return v[1] !== v0[1] ? v : null; });
+    const bg1 = await bg();
+    await themeClick();
+    ok('E166 顏色跟著 daybook：--daybook-bg＝daybook 的 --bg、data-daybook-theme；切黑暗模式網頁跟著換', !!v0[0] && v0[0] === (await bg()) && !!v1 && v1[0] === bg1 && v1[0] !== v0[0],
+      JSON.stringify([v0, v1, bg1]));
+    await w.frameLocator('#extPane iframe.on').locator('#push').click();
+    ok('E166 網頁叫的指令裡 ctx.post：事件送到網頁（daybook.on）', (await inPage('#ev')) === '{"n":7}');
+    await w.frameLocator('#extPane iframe.on').locator('#pick').click();
+    ok('E166 daybook.pickFolder：回選的資料夾（測試帶 --pick-page-dir）', (await inPage('#picked')) === picked165);
+    await w.frameLocator('#extPane iframe.on').locator('#hi').click();
+    ok('E166 daybook.toast：daybook 下面跳提示', await waitFor(async () => ((await w.textContent('#toast').catch(() => '')) || '').includes('哈囉 E166')));
+    await w.frameLocator('#extPane iframe.on').locator('#link').click();
+    await w.frameLocator('#extPane iframe.on').locator('#blank').click();
+    ok('E166 網頁裡點連結（換頁、target=_blank）：用瀏覽器開（測試寫到 --open-log），網頁不換', await waitFor(() => {
+      const l = (readN(open165) || '').trim().split('\n');
+      return l.includes('https://example.com/e166') && l.includes('https://example.com/e166-blank');
+    }) && pf().url().endsWith('/page.html'), readN(open165));
+    // CDP 送的鍵不會觸發預設選單（D160、D161），驗的是網頁裡 Ctrl+W 的預設動作有沒有攔下來（同 E127）：網頁自己在冒泡那段記 defaultPrevented
+    await pf().evaluate(() => { window.__w = null; addEventListener('keydown', e => { if (e.key.toLowerCase() === 'w') window.__w = e.defaultPrevented; }); });
+    await w.frameLocator('#extPane iframe.on').locator('#out').click();   // 焦點進網頁
+    await w.keyboard.press('Control+w');
+    const wStopped = await waitFor(() => pf().evaluate(() => window.__w), 2000);
+    ok('E166 網頁裡按 Ctrl+W：預設動作攔下來（預設選單的 Ctrl+W 會關掉整個視窗）、還在擴充頁', wStopped === true && (await view()) === 'ext', String(wStopped));
+    await w.keyboard.press('F1');
+    ok('E166 網頁裡按 F1：叫出快捷鍵表', await waitFor(() => w.isVisible('#help')));
+    await w.keyboard.press('Escape');
+    await w.frameLocator('#extPane iframe.on').locator('#out').click();
+    await w.keyboard.press('Control+1');
+    ok('E166 網頁裡按 Ctrl+1：回日記；擴充頁的網頁留著（後台也沒關）', await waitFor(async () => (await view()) === null) && (await w.$$('#extPane iframe')).length === 1 && alive165(pidB));
+    await w.click(tab);
+    await w.reload();
+    await waitFor(async () => (await w.$$('#cards .card, #cards .empty')).length > 0, 8000);
+    ok('E166 擴充頁開著時重新載入：開起來還是那一頁（照記的）、同一個後台', await waitFor(async () => (await view()) === 'ext') && (await inPage('#out')) === '{"hi":1}' && pid165() === pidB);
+    // 外觀頁「頁籤列」：擴充頁也有一列，勾掉就藏起來、正在看的回日記
+    await viaSettings(w, '#skinBtn');
+    await waitFor(() => w.isVisible('#tabBox'));
+    const extRow = await w.$eval('#tabBox .tabRow[data-ord="x_e2e-page_main"] label', r => r.textContent.trim()).catch(() => null);
+    await w.uncheck('#tabBox [data-tab="x_e2e-page_main"]');
+    ok('E166 外觀頁「頁籤列」有擴充頁那列；勾掉：藏起來、正在看的回日記', extRow === 'E2E 頁' && await waitFor(async () => !(await w.isVisible(tab)) && (await view()) === null), extRow);
+    await w.check('#tabBox [data-tab="x_e2e-page_main"]');
+    await w.keyboard.press('Escape');
+    // 右鍵「重新載入」：關掉後台、網頁重新載入（重載入時開新的後台）
+    await w.click(tab);
+    await w.click(tab, { button: 'right' });
+    await waitFor(() => w.isVisible('#extTabMenu'));
+    await w.click('#extTabMenu [data-act="reload"]');
+    pidC = await waitFor(() => { const p = pid165(); return p && p !== pidB ? p : null; });
+    ok('E166 右鍵「重新載入」：舊的後台關掉、開新的，網頁重新載入，提示已重新載入', !!pidC && !alive165(pidB) && alive165(pidC) && (await inPage('#out')) === '{"hi":1}'
+      && ((await w.textContent('#toast').catch(() => '')) || '').includes('已重新載入「E2E 擴充頁」'), JSON.stringify([pidB, pidC]));
+    // 停用：頁籤、網頁拿掉，正在看的回日記
+    await viaSettings(w, '#extBtn');
+    await waitFor(() => w.isVisible('#extList'));
+    await w.click(row + ' [data-act="off"]');
+    ok('E166 停用：頁籤、網頁拿掉，回日記；外觀頁那列也拿掉', await waitFor(async () => (await w.$$(tab)).length === 0 && (await w.$$('#extPane iframe')).length === 0 && (await view()) === null)
+      && (await w.$$('#tabBox .tabRow[data-ord="x_e2e-page_main"]')).length === 0);
+    await w.click(row + ' [data-act="ask"]');
+    await w.click(row + ' [data-act="on"]');
+    await w.keyboard.press('Escape');
+    await waitFor(async () => (await w.$$(tab)).length === 1);
+    await w.click(tab);
+    pidD = await waitFor(() => { const p = pid165(); return p && p !== pidC ? p : null; });
+    await w.evaluate(() => window.close());   // 正常關掉（同 E119）
     await waitFor(() => !alive165(app165.pid), 8000);
-    ok('E165 正常關掉 daybook：後台也關掉', await waitFor(() => !alive165(pidB), 5000), String(pidB));
+    ok('E165 正常關掉 daybook：後台也關掉', !!pidD && await waitFor(() => !alive165(pidD), 5000), String(pidD));
   } finally {
     await app165.close();
-    for (const p of [pidA, pidB]) if (p && alive165(p)) process.kill(p);   // 測試壞掉時不留下後台
+    for (const p of [pidA, pidB, pidC, pidD]) if (p && alive165(p)) process.kill(p);   // 測試壞掉時不留下後台
+  }
+
+  // E167：範例擴充「Git 分支圖」（見 開發筆記 D221）——暫存區造一個遠端（bare）、一份工作資料夾（main、feature 兩個分支）；
+  // 設定檔先記好啟用了範例，--pick-page-dir 指工作資料夾。點頁籤、選資料夾看分支圖；遠端多一個 commit，按「抓取更新」看得到
+  const gitRoot = path.join(tmpRoot, 'git167'), origin167 = path.join(gitRoot, 'origin.git'), work167 = path.join(gitRoot, 'work'), other167 = path.join(gitRoot, 'other');
+  const git167 = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=e2e', '-c', 'user.email=e2e@example.com', ...args], { cwd, stdio: 'pipe' }).toString();
+  fs.mkdirSync(gitRoot);
+  git167(gitRoot, 'init', '--bare', '-b', 'main', origin167);
+  git167(gitRoot, 'clone', origin167, work167);
+  git167(work167, 'symbolic-ref', 'HEAD', 'refs/heads/main');   // 空的 clone：不管這台電腦預設的分支名稱，第一個 commit 一律在 main
+  fs.writeFileSync(path.join(work167, 'a.txt'), 'a');
+  git167(work167, 'add', '.');
+  git167(work167, 'commit', '-m', 'E167 第一個 commit');
+  git167(work167, 'push', '-u', 'origin', 'main');
+  git167(work167, 'checkout', '-b', 'feature');
+  fs.writeFileSync(path.join(work167, 'b.txt'), 'b');
+  git167(work167, 'add', '.');
+  git167(work167, 'commit', '-m', 'E167 分支上的 commit');
+  git167(work167, 'checkout', 'main');
+  const EXAMPLE_GIT = path.join(ROOT, 'examples', 'extensions', 'daybook-example-git');
+  const udG = path.join(tmpRoot, 'profile167'), dataG = path.join(tmpRoot, 'data167');
+  fs.mkdirSync(dataG);
+  fs.mkdirSync(path.join(udG, 'extensions'), { recursive: true });
+  fs.cpSync(EXAMPLE_GIT, path.join(udG, 'extensions', 'daybook-example-git'), { recursive: true });
+  const verG = JSON.parse(fs.readFileSync(path.join(EXAMPLE_GIT, 'package.json'), 'utf8')).version;
+  fs.writeFileSync(path.join(udG, 'settings.json'), JSON.stringify({ dataDir: dataG, extensions: { 'daybook-example-git': verG } }));
+  const appG = await launch(pw, ['--user-data', udG, '--pick-page-dir', work167]);
+  try {
+    const w = appG.page;
+    const tabG = '#activity > [data-tab="x_daybook-example-git_graph"]';
+    const page = sel => w.frameLocator('#extPane iframe.on').locator(sel);
+    const text = sel => page(sel).textContent({ timeout: 500 }).catch(() => '');
+    await waitFor(async () => (await w.$$(tabG)).length === 1, 8000);
+    const icon = await w.$eval(tabG, b => b.firstChild.style.getPropertyValue('--icon'));
+    ok('E167 範例啟用著：頁籤列有「Git 分支圖」，圖示是範例的 icon.svg（不是預設的）',
+      (await w.$eval(tabG, b => b.getAttribute('aria-label'))) === 'Git 分支圖' && icon.includes(fs.readFileSync(path.join(EXAMPLE_GIT, 'icon.svg')).toString('base64')), icon.slice(0, 60));
+    await w.click(tabG);
+    ok('E167 點開：還沒選資料夾、「抓取更新」不能按', await waitFor(async () => (await text('#repo')) === '還沒選資料夾') && await page('#fetch').isDisabled());
+    await page('#pick').click();
+    const g1 = await waitFor(async () => { const t = await text('#graph'); return t.includes('E167 分支上的 commit') ? t : null; }, 8000);
+    ok('E167 選了資料夾：畫出全部分支的分支圖（main、feature、origin/main），寫目前在哪個分支；記在擴充自己的資料夾',
+      !!g1 && g1.includes('E167 第一個 commit') && g1.includes('feature') && g1.includes('origin/main') && g1.includes('*')
+      && (await text('#repo')).includes('（目前在 main）') && !(await page('#fetch').isDisabled())
+      && JSON.parse(fs.readFileSync(path.join(udG, 'extension-data', 'daybook-example-git', 'settings.json'), 'utf8')).repo.replace(/\\/g, '/').toLowerCase() === work167.replace(/\\/g, '/').toLowerCase(),
+      g1);
+    ok('E167 分支名稱上色（.ref）', (await page('#graph .ref').allTextContents()).some(t => t.includes('HEAD -> main')));
+    // 遠端多一個 commit（另一份 clone 推上去）：還沒抓之前看不到
+    git167(gitRoot, 'clone', origin167, other167);
+    fs.writeFileSync(path.join(other167, 'c.txt'), 'c');
+    git167(other167, 'add', '.');
+    git167(other167, 'commit', '-m', 'E167 遠端的新 commit');
+    git167(other167, 'push', 'origin', 'main');
+    await page('#fetch').click();
+    ok('E167 按「抓取更新」：git fetch 跑完（後台用事件通知）、重畫，看得到遠端的新 commit、寫已抓取更新',
+      await waitFor(async () => (await text('#graph')).includes('E167 遠端的新 commit') && (await text('#msg')) === '已抓取更新', 15000), await text('#graph'));
+  } finally {
+    await appG.close();
   }
 
   // E59：記住視窗大小、位置、最大化（見 開發筆記 D082）——沒記過照預設開，關掉時記下來；改成記 1000×700 再開，照記的開。

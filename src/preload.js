@@ -123,6 +123,11 @@ contextBridge.exposeInMainWorld('daybook', {
   pageStart: name => ipcRenderer.invoke('page:start', name),
   pageCall: (name, command, args) => ipcRenderer.invoke('page:call', name, command, args),
   onPageEvent: fn => ipcRenderer.on('page:event', (_, p) => fn(p)),
+  // 擴充頁的畫面（D221）：頁籤列要放的 [{ tab, ext, extLabel, ver（擴充的版本）, label, url（extpage:）, icon（svg 的 data: 網址或 null） }]；
+  // pageRestart 關掉後台（右鍵「重新載入」，畫面接著重新載入網頁）；pagePickFolder 擴充頁要選資料夾（取消回 null）
+  extPages: () => ipcRenderer.invoke('page:list'),
+  pageRestart: name => ipcRenderer.invoke('page:restart', name),
+  pagePickFolder: (name, title) => ipcRenderer.invoke('page:pickFolder', name, title),
   // 請 AI 寫擴充（見 開發筆記 D056、D079）：kind 是 'import'｜'export'；site 是 'gemini'｜'chatgpt'；
   // aiTry 回 { kind, stage, errors } 或預覽（帶 token），選檔取消回 null
   aiPrompt: kind => ipcRenderer.invoke('ai:prompt', kind),
