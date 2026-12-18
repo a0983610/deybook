@@ -541,23 +541,65 @@ const actClick = view => {
   if (shotMode() && view === 'journal') { setShotMode(false); showSide(view); return; }
   if (!sideOff() && sideView() === view) setSideOff(true); else showSide(view);
 };
+/* 頁籤列的登記表（見 開發筆記 D218）：一個頁籤一筆，有哪些、順序照 theme.js 的 TABS；鈕是 #activity 裡 data-tab 那顆。
+     label 名稱（外觀頁「頁籤列」那一列）、on 亮著（左邊一條線）、title 滑過的提示（照現在的狀態）、click 點了做什麼；
+     中間換成它的（記事本、文件檢視、截圖）多 close：藏起來時正在看（on）就回日記（D146）。左欄那種（剪貼簿、常用）藏起來由 setHideTabs 換回日記本那格 */
+const tabBtn = k => document.querySelector(`#activity > [data-tab="${k}"]`);
+const centerOn = v => !noteMode() && !mdMode() && !shotMode() && !sideOff() && sideView() === v;   // 中間是日記、左欄開著放的是它
+const sideOn = v => !sideOff() && sideView() === v;   // 左欄開著放的是它：剪貼簿、常用在記事本、文件檢視、截圖開著時也算（D112、D134）；'journal' 在記事本、文件檢視是它們的清單
+const TAB_DEFS = {
+  journal: {
+    label: L('日記本'),
+    on: () => centerOn('journal'),
+    title: () => (noteMode() || mdMode() || shotMode() ? L('日記本：回到日記') : centerOn('journal') ? L('日記本：點一下收起左欄，中間大一點') : L('日記本：點一下打開左欄（搜尋、日期）')),
+    click: () => { actClick('journal'); newDay(); },
+  },
+  snip: {
+    label: L('剪貼簿'),
+    on: () => sideOn('snip'),
+    title: () => (sideOn('snip') ? L('剪貼簿：點一下收起左欄，中間大一點') : L('剪貼簿：常用的文字放這裡，點一下就複製')),
+    click: () => actClick('snip'),
+  },
+  note: {
+    label: L('記事本'),
+    on: noteMode,
+    title: () => (noteMode() && sideOn('journal') ? L('記事本：點一下收起記事清單，中間大一點') : noteMode() ? L('記事本：點一下打開記事清單') : L('記事本：隨手記，左邊記事清單、上面開著的頁籤')),
+    click: () => {
+      if (!noteMode()) { showSide('journal'); setNoteMode(true); return; }
+      if (!sideOff() && sideView() === 'journal') setSideOff(true); else showSide('journal');
+    },
+    close: () => setNoteMode(false),
+  },
+  md: {
+    label: L('文件檢視'),
+    on: mdMode,
+    title: () => (mdMode() && sideOn('journal') ? L('文件檢視：點一下收起清單，中間大一點') : mdMode() ? L('文件檢視：點一下打開清單') : L('文件檢視：看釘住的資料夾裡的 .md、.html（AI 產出的報告、筆記、規格），只看不改')),
+    click: () => {
+      if (!mdMode()) { showSide('journal'); setMdMode(true); return; }
+      if (!sideOff() && sideView() === 'journal') setSideOff(true); else showSide('journal');
+    },
+    close: () => setMdMode(false),
+  },
+  shot: {
+    label: L('截圖'),
+    on: shotMode,
+    title: () => L('截圖：框選畫面的一塊、畫框和箭頭，存成編號；管理截過的圖'),
+    click: () => { if (!shotMode()) setShotMode(true); },   // 沒有自己的左欄，開著時再點不做事
+    close: () => setShotMode(false),
+  },
+  launch: {
+    label: L('常用'),
+    on: () => sideOn('launch'),
+    title: () => (sideOn('launch') ? L('常用：點一下收起左欄，中間大一點') : L('常用：常開的程式、資料夾、網址放這裡，點一下就開')),
+    click: () => actClick('launch'),
+  },
+};
 function actState() {
-  const on = v => !noteMode() && !mdMode() && !shotMode() && !sideOff() && sideView() === v;
-  const snipOn = !sideOff() && sideView() === 'snip';   // 記事本、MD 檢視開著時也算（D112）
-  const listOn = !sideOff() && sideView() === 'journal';   // 記事本、MD 檢視的清單開著
-  $('actJournal').classList.toggle('on', on('journal'));
-  $('actJournal').title = noteMode() || mdMode() || shotMode() ? L('日記本：回到日記') : on('journal') ? L('日記本：點一下收起左欄，中間大一點') : L('日記本：點一下打開左欄（搜尋、日期）');
-  $('actSnip').classList.toggle('on', snipOn);
-  $('actSnip').title = snipOn ? L('剪貼簿：點一下收起左欄，中間大一點') : L('剪貼簿：常用的文字放這裡，點一下就複製');
-  $('actNote').classList.toggle('on', noteMode());
-  $('actNote').title = noteMode() && listOn ? L('記事本：點一下收起記事清單，中間大一點') : noteMode() ? L('記事本：點一下打開記事清單') : L('記事本：隨手記，左邊記事清單、上面開著的頁籤');
-  $('actMd').classList.toggle('on', mdMode());
-  $('actMd').title = mdMode() && listOn ? L('文件檢視：點一下收起清單，中間大一點') : mdMode() ? L('文件檢視：點一下打開清單') : L('文件檢視：看釘住的資料夾裡的 .md、.html（AI 產出的報告、筆記、規格），只看不改');
-  $('actShot').classList.toggle('on', shotMode());
-  $('actShot').title = L('截圖：框選畫面的一塊、畫框和箭頭，存成編號；管理截過的圖');
-  const launchOn = !sideOff() && sideView() === 'launch';   // 跟剪貼簿一樣，記事本、文件檢視、截圖開著時也算（D134）
-  $('actLaunch').classList.toggle('on', launchOn);
-  $('actLaunch').title = launchOn ? L('常用：點一下收起左欄，中間大一點') : L('常用：常開的程式、資料夾、網址放這裡，點一下就開');
+  for (const k of TABS) {
+    const b = tabBtn(k);
+    b.classList.toggle('on', TAB_DEFS[k].on());
+    b.title = TAB_DEFS[k].title();
+  }
 }
 /* 點「日記本」時看有沒有跨天（見 開發筆記 D172）：畫面的今天（st.info.today）是開起來時跟主程序拿的，程式開過夜就停在昨天
    （標題的「今天」、日曆、Alt+Home、「＋ 已處理」記到哪天都跟著錯）。再拿一次，不一樣就換成新的今天、跳提示：
@@ -579,18 +621,7 @@ async function newDay() {
   await refreshDays();   // 清單要多新的今天那顆（openDay 只換亮的，D177）
   toast(L('已經跨天，換到今天（{date}）', { date: today }));
 }
-$('actJournal').addEventListener('click', () => { actClick('journal'); newDay(); });
-$('actSnip').addEventListener('click', () => actClick('snip'));
-$('actLaunch').addEventListener('click', () => actClick('launch'));
-$('actNote').addEventListener('click', () => {
-  if (!noteMode()) { showSide('journal'); setNoteMode(true); return; }
-  if (!sideOff() && sideView() === 'journal') setSideOff(true); else showSide('journal');
-});
-$('actMd').addEventListener('click', () => {
-  if (!mdMode()) { showSide('journal'); setMdMode(true); return; }
-  if (!sideOff() && sideView() === 'journal') setSideOff(true); else showSide('journal');
-});
-$('actShot').addEventListener('click', () => { if (!shotMode()) setShotMode(true); });   // 沒有自己的左欄，開著時再點不做事
+for (const k of TABS) tabBtn(k).addEventListener('click', () => TAB_DEFS[k].click());
 actState();
 /* Ctrl+1～9、Alt+1～9：換到頁籤列的第幾個（見 開發筆記 D168、D191）。照畫面上的順序（外觀頁調的 order，D151）、藏起來的不算（D146）、齒輪不算；
    做的事跟用滑鼠點那顆一樣（按到正在看的就收起左欄）：被快捷鍵表、設定頁、問存不存這些蓋住時滑鼠點不到，按鍵也不換。
@@ -3490,24 +3521,34 @@ $('sizeReset').addEventListener('click', () => {
   toast(L('已還原預設大小'));
 });
 
-/* 外觀頁「頁籤列」（見 開發筆記 D146）：勾掉的頁籤藏起來，日記本不能藏。改了馬上套上（html 的 data-hide-tabs，style.css 照它藏）、
-   記在這台電腦，theme.js 開頭就套上。藏的是正在看的那個：中間回日記（記事本打到一半的照樣暫存，同點「日記本」）；
+/* 外觀頁「頁籤列」的列照登記表產生（見 開發筆記 D218，原本一列一列寫在 index.html）：一個頁籤一列，data-ord 是哪一個；
+   勾選框的 data-tab 是它，不能藏的（TAB_FIXED，日記本）勾著、不能改、沒有 data-tab。能藏的勾不勾由 showSkin 照記的勾 */
+$('tabBox').replaceChildren(...TABS.map(k => {
+  const row = el('div', 'tabRow'), label = el('label'), box = el('input');
+  row.dataset.ord = k;
+  box.type = 'checkbox';
+  if (TAB_FIXED.includes(k)) { box.checked = true; box.disabled = true; } else box.dataset.tab = k;
+  label.append(box, ' ' + TAB_DEFS[k].label);
+  row.append(label);
+  return row;
+}));
+
+/* 外觀頁「頁籤列」（見 開發筆記 D146）：勾掉的頁籤藏起來，日記本不能藏。改了馬上套上（html 的 data-hide-tabs，theme.js 產生的 CSS 照它藏，D218）、
+   記在這台電腦，theme.js 開頭就套上。藏的是正在看的那個：中間回日記（記事本打到一半的照樣暫存，同點「日記本」；登記表的 close）；
    左欄開著、放的是它就換回日記本那格（收著的不打開，之後打開都走 showSide） */
 const tabBoxes = () => [...document.querySelectorAll('#tabBox input[data-tab]')];
 function setHideTabs(list) {
   if (list.length) document.documentElement.dataset.hideTabs = list.join(' ');
   else delete document.documentElement.dataset.hideTabs;
   try { localStorage.setItem('daybook.hideTabs', list.join(' ')); } catch { /* 記不住就算了 */ }
-  if (noteMode() && list.includes('note')) setNoteMode(false);
-  if (mdMode() && list.includes('md')) setMdMode(false);
-  if (shotMode() && list.includes('shot')) setShotMode(false);
+  for (const k of list) if (TAB_DEFS[k]?.close && TAB_DEFS[k].on()) TAB_DEFS[k].close();
   if (!sideOff() && list.includes(sideView())) showSide('journal');
   markTabReset();
 }
 for (const b of tabBoxes()) b.addEventListener('change', () => setHideTabs(tabBoxes().filter(x => !x.checked).map(x => x.dataset.tab)));
 
 /* 外觀頁「頁籤列」的順序（見 開發筆記 D151）：一列一個頁籤，↑↓ 跟上、下一列換位置，日記本也能搬（藏起來的也照排）。
-   改了馬上套上（theme.js 的 applyTabOrder，style.css 照 --ord-xxx 排）、記在這台電腦（跟預設一樣就記空字串），theme.js 開頭就套上。
+   改了馬上套上（theme.js 的 applyTabOrder，theme.js 產生的 CSS 照 --ord-xxx 排，D218）、記在這台電腦（跟預設一樣就記空字串），theme.js 開頭就套上。
    外觀頁的列照記的順序排（列的順序就是現在的順序） */
 const tabRows = () => [...document.querySelectorAll('#tabBox .tabRow')];
 function sortTabRows(o) {
@@ -4630,7 +4671,7 @@ $('zoomBtn').addEventListener('click', () => stepZoom(0));
 $('zoomBtn').textContent = Math.round(zoom * 100) + '%';
 
 /* F1 的分頁（見 開發筆記 D156）：「通用」＋照頁籤列一頁一個。打開時分頁照外觀頁「頁籤列」現在的順序排（D151，通用在最前面；
-   搬 DOM，Tab 走的順序才跟看到的一樣），藏起來的頁 style.css 照 data-hide-tabs 藏（D146）；先停在正在用的那頁。開著時 ←→ 換頁（到頭接另一頭） */
+   搬 DOM，Tab 走的順序才跟看到的一樣），藏起來的頁照 data-hide-tabs 藏（D146；CSS 在 theme.js 的 applyTabCss，D218）；先停在正在用的那頁。開著時 ←→ 換頁（到頭接另一頭） */
 const helpTabs = () => [...$('helpTabs').children];
 function helpPage(page) {
   for (const b of helpTabs()) { b.classList.toggle('on', b.dataset.page === page); b.setAttribute('aria-selected', String(b.dataset.page === page)); }

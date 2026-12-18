@@ -188,18 +188,9 @@ body {
 }
 #activity button:hover, #activity button.on { color: var(--act-fg); }
 #activity button.on::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 2px; background: var(--act-active); }
-/* 外觀頁「頁籤列」勾掉的藏起來（見 開發筆記 D146）：html 的 data-hide-tabs，theme.js 開頭就套上；日記本不能藏 */
-:root[data-hide-tabs~="snip"] #actSnip, :root[data-hide-tabs~="note"] #actNote, :root[data-hide-tabs~="md"] #actMd,
-:root[data-hide-tabs~="shot"] #actShot, :root[data-hide-tabs~="launch"] #actLaunch { display: none; }
-/* 外觀頁「頁籤列」調的順序（見 開發筆記 D151）：theme.js 開頭就套上 html 的 --ord-xxx；沒調過照 index.html 的順序（數字要跟 theme.js 的 TABS 一樣） */
-#actJournal { order: var(--ord-journal, 0); }
-#actSnip { order: var(--ord-snip, 1); }
-#actNote { order: var(--ord-note, 2); }
-#actMd { order: var(--ord-md, 3); }
-#actShot { order: var(--ord-shot, 4); }
-#actLaunch { order: var(--ord-launch, 5); }
-/* 設定齒輪（見 開發筆記 D092）：排在頁籤列最底下（VS Code 也是；order 排在全部頁籤後面，D151）；選單開著時跟滑過一樣深 */
-#actSettings { margin-top: auto; order: 6; }
+/* 外觀頁「頁籤列」勾掉的藏起來（D146）、調的順序（D151）：CSS 照登記表產生，在 theme.js 的 applyTabCss（見 開發筆記 D218） */
+/* 設定齒輪（見 開發筆記 D092）：排在頁籤列最底下（VS Code 也是；order 排在全部頁籤後面，D151，也在 applyTabCss）；選單開著時跟滑過一樣深 */
+#actSettings { margin-top: auto; }
 #activity #actSettings[aria-expanded="true"] { color: var(--act-fg); }
 /* 設定的小選單：貼在齒輪右邊、底邊跟齒輪對齊（位置由 app.js 算），樣子照 VS Code 的選單；疊在提示清單那一層。
    記事清單的右鍵選單（D117）、頁籤的右鍵選單（D120）、MD 檢視清單的右鍵選單（D121）、常用的右鍵選單（D134）、截圖的右鍵選單（D142）、標記清單分類的右鍵選單（D197）同一個樣子，位置是按右鍵的地方；清單的排序選單（D132）在排序鈕底下 */
@@ -1098,9 +1089,7 @@ kbd {
 #helpTabs button { margin-bottom: -1px; padding: 6px 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
 #helpTabs button:hover { color: var(--text); }
 #helpTabs button.on { border-bottom-color: var(--accent); color: var(--text); }
-/* 藏起來的頁籤（D146）這裡也不列：跟頁籤列（上面 #actSnip 那條）認一樣的字 */
-:root[data-hide-tabs~="snip"] #helpTabs [data-page="snip"], :root[data-hide-tabs~="note"] #helpTabs [data-page="note"], :root[data-hide-tabs~="md"] #helpTabs [data-page="md"],
-:root[data-hide-tabs~="shot"] #helpTabs [data-page="shot"], :root[data-hide-tabs~="launch"] #helpTabs [data-page="launch"] { display: none; }
+/* 藏起來的頁籤（D146）這裡也不列：跟頁籤列一起在 theme.js 的 applyTabCss（D218） */
 #helpPages { display: grid; }
 #help .helpPage { grid-area: 1 / 1; }
 #help .helpPage:not(.on) { visibility: hidden; }
