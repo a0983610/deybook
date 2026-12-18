@@ -114,10 +114,15 @@ contextBridge.exposeInMainWorld('daybook', {
   // 用檔案總管打開其中一格（見 開發筆記 D051）：只給是哪一格（data、shots、userData、extensions、skins、portableExe、unpack、installed、updater、nsu），路徑由主程序算
   openLocation: key => ipcRenderer.invoke('files:open', key),
   // 「格式」頁（見 開發筆記 D055、D056、D078）：{ dir, builtin: [{ label, hint }], builtinExport: [{ label, hint, extension }],
-  //   exts: [{ folder, name, displayName, version, formats, exportFormats, state, reason }] }
+  //   exts: [{ folder, name, displayName, version, formats, exportFormats, pages（擴充頁 [{ id, label }]，D219）, state, reason }] }
   extList: () => ipcRenderer.invoke('ext:list'),
   enableExt: (name, on) => ipcRenderer.invoke('ext:enable', name, on),   // 啟用／停用，回傳新的清單
   deleteExt: folder => ipcRenderer.invoke('ext:delete', folder),   // 整個資料夾丟資源回收筒，回傳新的清單（見 開發筆記 D081）
+  // 擴充頁的後台（見 開發筆記 D219，試用中）：name 是擴充的 name。pageStart 開好後台（還沒開才開）；
+  // pageCall 叫後台的指令，回它回的（照 JSON 轉過）；onPageEvent 收後台送的 { ext, type: 'event', event, data }、後台結束了 { ext, type: 'exit', code }
+  pageStart: name => ipcRenderer.invoke('page:start', name),
+  pageCall: (name, command, args) => ipcRenderer.invoke('page:call', name, command, args),
+  onPageEvent: fn => ipcRenderer.on('page:event', (_, p) => fn(p)),
   // 請 AI 寫擴充（見 開發筆記 D056、D079）：kind 是 'import'｜'export'；site 是 'gemini'｜'chatgpt'；
   // aiTry 回 { kind, stage, errors } 或預覽（帶 token），選檔取消回 null
   aiPrompt: kind => ipcRenderer.invoke('ai:prompt', kind),

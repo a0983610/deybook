@@ -3,15 +3,19 @@
    放在 %APPDATA%\daybook\extensions\<資料夾>\，package.json 宣告提供哪些格式，程式檔給 detect / parse（匯入）、write（匯出）。
    - scan：只讀 package.json、不跑擴充的程式；每次要用時重讀，丟進去就有、不用重開
    - startHost：擴充的程式只在匯入、匯出時、在獨立程序（ext-host.js）跑；丟錯、自己結束、跑太久都不會拖垮 daybook
+   擴充也可以提供擴充頁（contributes.pages，D217、D219）：後台在 pages.js、page-host.js
    ============================================================ */
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { L } = require('../shared/i18n.js');
+const { L, joinList } = require('../shared/i18n.js');
 
 const VERSION_RE = /^\d+\.\d+\.\d+$/;
 const RANGE_RE = /^\^(\d+)\.(\d+)\.(\d+)$/;
 const EXT_RE = /^[A-Za-z0-9]+$/;   // 匯出的副檔名：存檔視窗、檔名用，不含「.」
+/* 擴充頁（見 開發筆記 D219）：頁的 id、有頁的擴充的 name 之後拿來組頁籤列的 id、直接寫進 CSS 選擇器（D218），只給英文小寫、數字、- */
+const PAGE_ID_RE = /^[a-z0-9-]+$/;
+const PAGE_API = [1];   // 這版 daybook 認得的擴充頁介面版本（engines.daybookPage）；介面改到舊的擴充不能用才加新的號（D217）
 
 /* engines.daybook 只認 ^X.Y.Z：第一碼一樣、而且不比 X.Y.Z 舊（第一碼是資料格式不相容才跳，見 D039） */
 function compatible(range, version) {
@@ -31,7 +35,7 @@ function readManifest(dir) {
   const m = checkManifest(pkg);
   const file = path.resolve(dir, m.main);
   if (!fs.existsSync(file)) throw new Error(L('找不到程式檔 {file}', { file: m.main }));
-  return { name: m.name, displayName: m.displayName, version: m.version, range: m.range, formats: m.formats, exportFormats: m.exportFormats, file };
+  return { name: m.name, displayName: m.displayName, version: m.version, range: m.range, formats: m.formats, exportFormats: m.exportFormats, pages: m.pages, pageApi: m.pageApi, file };
 }
 
 /* package.json 的欄位對不對（不碰檔案；AI 寫的擴充貼回來時也用這個，見 開發筆記 D056）。缺東西就丟錯，寫缺什麼 */
@@ -41,11 +45,11 @@ function checkManifest(pkg) {
   if (!VERSION_RE.test(pkg.version)) throw new Error(L('package.json 的 version 要寫成 x.y.z'));
   const range = pkg.engines && pkg.engines.daybook;
   if (!RANGE_RE.test(range)) throw new Error(L('package.json 的 engines.daybook 要寫成 ^版本號，例如 ^1.10.0'));
-  // 匯入（importFormats）、匯出（exportFormats，D078）至少要有一種；兩種都有就是同一個擴充能匯入也能匯出
+  // 匯入（importFormats）、匯出（exportFormats，D078）、擴充頁（pages，D219）至少要有一種；同一個擴充可以都有
   const list = k => (pkg.contributes && pkg.contributes[k] != null ? pkg.contributes[k] : []);
-  const fmts = list('importFormats'), outs = list('exportFormats');
-  if (!Array.isArray(fmts) || !Array.isArray(outs) || (!fmts.length && !outs.length)) {
-    throw new Error(L('package.json 的 contributes 沒有列格式：要有 importFormats（匯入）或 exportFormats（匯出）'));
+  const fmts = list('importFormats'), outs = list('exportFormats'), pages = list('pages');
+  if (!Array.isArray(fmts) || !Array.isArray(outs) || !Array.isArray(pages) || (!fmts.length && !outs.length && !pages.length)) {
+    throw new Error(L('package.json 的 contributes 沒有東西：要有 importFormats（匯入）、exportFormats（匯出）或 pages（擴充頁）'));
   }
   if (!fmts.every(f => f && str(f.id) && str(f.label) && str(f.hint) && Array.isArray(f.extensions) && f.extensions.length && f.extensions.every(str))) {
     throw new Error(L('contributes.importFormats 每一種格式都要有 id、label、hint、extensions'));
@@ -55,6 +59,16 @@ function checkManifest(pkg) {
     throw new Error(L('contributes.exportFormats 每一種格式都要有 id、label、hint、extension（副檔名，只寫英文、數字，不含「.」）'));
   }
   if (new Set(outs.map(f => f.id)).size !== outs.length) throw new Error(L('contributes.exportFormats 的 id 重複'));
+  // 擴充頁（D219）：engines.daybookPage 寫用的是哪一版擴充頁介面（整數）；認不認得在 scan 看（不認得是「版本不合」，不是壞掉）
+  const pageApi = pages.length ? pkg.engines.daybookPage : null;
+  if (pages.length) {
+    if (!PAGE_ID_RE.test(pkg.name)) throw new Error(L('有 pages 的擴充，package.json 的 name 只能用英文小寫、數字、-'));
+    if (!Number.isInteger(pageApi) || pageApi < 1) throw new Error(L('有 pages 的擴充要寫 engines.daybookPage（擴充頁介面的版本，整數，例如 1）'));
+    if (!pages.every(p => p && typeof p.id === 'string' && PAGE_ID_RE.test(p.id) && str(p.label))) {
+      throw new Error(L('contributes.pages 每一頁都要有 id（英文小寫、數字、-）、label'));
+    }
+    if (new Set(pages.map(p => p.id)).size !== pages.length) throw new Error(L('contributes.pages 的 id 重複'));
+  }
   return {
     name: pkg.name,
     displayName: str(pkg.displayName) ? pkg.displayName : pkg.name,
@@ -62,19 +76,21 @@ function checkManifest(pkg) {
     range,
     formats: fmts.map(({ id, label, hint, extensions }) => ({ id, label, hint, extensions })),
     exportFormats: outs.map(({ id, label, hint, extension }) => ({ id, label, hint, extension })),
+    pages: pages.map(({ id, label }) => ({ id, label })),
+    pageApi,
     main: str(pkg.main) ? pkg.main : 'index.js',   // 沒寫跟 Node 一樣找 index.js
   };
 }
 
-/* 擴充資料夾裡的每個擴充，照資料夾名稱排：{ folder, name, displayName, version, range, formats, exportFormats, file, state, reason }
-   state：enabled 已啟用｜disabled 未啟用（沒啟用過，或改版了要再啟用一次）｜incompatible 版本不合｜broken 壞掉（reason 寫原因）
+/* 擴充資料夾裡的每個擴充，照資料夾名稱排：{ folder, name, displayName, version, range, formats, exportFormats, pages, pageApi, file, state, reason }
+   state：enabled 已啟用｜disabled 未啟用（沒啟用過，或改版了要再啟用一次）｜incompatible 版本不合（擴充頁介面的版本不認得也算，D219）｜broken 壞掉（reason 寫原因）
    enabled：使用者啟用過的 { 名稱: 版本 } */
 function scan(dir, appVersion, enabled) {
   if (!fs.existsSync(dir)) return [];
   const folders = fs.readdirSync(dir, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name).sort();
   const list = [];
   for (const folder of folders) {
-    const x = { folder, name: folder, displayName: folder, version: '', range: '', formats: [], exportFormats: [], file: null, state: 'broken', reason: '' };
+    const x = { folder, name: folder, displayName: folder, version: '', range: '', formats: [], exportFormats: [], pages: [], pageApi: null, file: null, state: 'broken', reason: '' };
     list.push(x);
     try {
       Object.assign(x, readManifest(path.join(dir, folder)));
@@ -88,6 +104,9 @@ function scan(dir, appVersion, enabled) {
     } else if (!compatible(x.range, appVersion)) {
       x.state = 'incompatible';
       x.reason = L('要 daybook {range}，現在是 {version}', { range: x.range, version: appVersion });
+    } else if (x.pages.length && !PAGE_API.includes(x.pageApi)) {
+      x.state = 'incompatible';
+      x.reason = L('要擴充頁介面 {want}，這版 daybook 認得的是 {have}', { want: x.pageApi, have: joinList(PAGE_API.map(String)) });
     } else if (enabled[x.name] === x.version) {
       x.state = 'enabled';
     } else {
@@ -152,9 +171,10 @@ function startHost(fork, formats, timeoutMs = 10000) {
 }
 
 /* ---------- 「格式」頁的 ipcMain handler（D190 從 main.js 搬來）----------
-   main.js 啟動時叫一次。給的是 main.js 的：extDir（擴充資料夾）、extEnabled／setExtEnabled（設定檔記的啟用了哪些）、scanExts（讀擴充資料夾）、sys。
+   main.js 啟動時叫一次。給的是 main.js 的：extDir（擴充資料夾）、extEnabled／setExtEnabled（設定檔記的啟用了哪些）、scanExts（讀擴充資料夾）、sys、
+   stopPage(name)（關掉那個擴充的後台，D219：停用、重新啟用、刪掉時叫，下次用到再照現在的程式檔開）。
    Electron、格式清單在這裡才 require：parser 測試直接 require 這支，不帶 Electron。回 { extList }（「請 AI 寫」裝好之後也回這份清單） */
-function setupIpc({ extDir, extEnabled, setExtEnabled, scanExts, sys }) {
+function setupIpc({ extDir, extEnabled, setExtEnabled, scanExts, sys, stopPage }) {
   const { ipcMain } = require('electron');
   const { FORMATS, EXPORT_FORMATS } = require('../shared/formats/index.js');
   /* 「格式」頁（見 開發筆記 D055、D056、D078）：內建的匯入、匯出格式，擴充資料夾和裡面的每個擴充（每次重讀，不用重開） */
@@ -162,10 +182,11 @@ function setupIpc({ extDir, extEnabled, setExtEnabled, scanExts, sys }) {
     dir: extDir(),
     builtin: FORMATS.map(({ label, hint }) => ({ label, hint: L(hint) })),
     builtinExport: EXPORT_FORMATS.map(({ label, hint, extension }) => ({ label, hint: L(hint), extension })),
-    exts: scanExts().map(({ folder, name, displayName, version, formats, exportFormats, state, reason }) => ({ folder, name, displayName, version, formats, exportFormats, state, reason })),
+    exts: scanExts().map(({ folder, name, displayName, version, formats, exportFormats, pages, state, reason }) => ({ folder, name, displayName, version, formats, exportFormats, pages, state, reason })),
   });
   ipcMain.handle('ext:list', () => extList());
-  /* 啟用／停用：只能啟用現在讀得到、未啟用的；記下名稱＋版本，改版要再啟用一次 */
+  /* 啟用／停用：只能啟用現在讀得到、未啟用的；記下名稱＋版本，改版要再啟用一次。
+     後台（D219）兩種都先關掉：停用就不該再跑；重新啟用（改版了）是新的程式檔，下次用到再開 */
   ipcMain.handle('ext:enable', (_, name, on) => {
     const map = { ...extEnabled() };
     if (on) {
@@ -175,6 +196,7 @@ function setupIpc({ extDir, extEnabled, setExtEnabled, scanExts, sys }) {
     } else {
       delete map[name];
     }
+    stopPage(name);
     setExtEnabled(map);
     return extList();
   });
@@ -184,6 +206,7 @@ function setupIpc({ extDir, extEnabled, setExtEnabled, scanExts, sys }) {
   ipcMain.handle('ext:delete', async (_, folder) => {
     const x = scanExts().find(e => e.folder === folder);
     if (!x) throw new Error(L('找不到這個擴充，關掉「格式」再打開看看'));
+    if (x.state !== 'broken') stopPage(x.name);   // 後台先關（D219）：程式檔要丟掉了。壞掉的 name 可能跟好的同名，不關到別人的
     await sys.trash(path.join(extDir(), x.folder));
     const map = { ...extEnabled() };
     if (map[x.name] && !scanExts().some(e => e.name === x.name)) {
@@ -195,4 +218,4 @@ function setupIpc({ extDir, extEnabled, setExtEnabled, scanExts, sys }) {
   return { extList };
 }
 
-module.exports = { compatible, checkManifest, scan, enabledFormats, enabledExportFormats, startHost, setupIpc, VERSION_RE, RANGE_RE };
+module.exports = { compatible, checkManifest, scan, enabledFormats, enabledExportFormats, startHost, setupIpc, VERSION_RE, RANGE_RE, PAGE_API };

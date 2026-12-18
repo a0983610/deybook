@@ -1167,7 +1167,7 @@ async function run() {
     check('K2 壞掉的：每一種寫原因',
       ['c-badjson', 'd-nopkg', 'e-nofile', 'f-dup', 'g-noformats', 'h-range', 'j-badfmt', 'k-badout', 'm-outdup'].map(f => st(s0, f)),
       [['broken', 'package.json 不是正確的 JSON'], ['broken', '沒有 package.json'], ['broken', '找不到程式檔 index.js'],
-        ['broken', 'name 跟資料夾「a-example」的擴充重複'], ['broken', 'package.json 的 contributes 沒有列格式：要有 importFormats（匯入）或 exportFormats（匯出）'],
+        ['broken', 'name 跟資料夾「a-example」的擴充重複'], ['broken', 'package.json 的 contributes 沒有東西：要有 importFormats（匯入）、exportFormats（匯出）或 pages（擴充頁）'],
         ['broken', 'package.json 的 engines.daybook 要寫成 ^版本號，例如 ^1.10.0'], ['broken', 'contributes.importFormats 每一種格式都要有 id、label、hint、extensions'],
         ['broken', 'contributes.exportFormats 每一種格式都要有 id、label、hint、extension（副檔名，只寫英文、數字，不含「.」）'], ['broken', 'contributes.exportFormats 的 id 重複']]);
     check('K2 package.json 開頭有 BOM 也讀得到', st(s0, 'i-bom'), ['disabled', '']);
@@ -1334,6 +1334,122 @@ async function run() {
       [['範例：日期分隔純文字', '雙胞胎'], '雙胞胎，擴充「雙胞胎」', [{ date: '2026-02-01', text: '雙胞胎\n' }]]);
     check('M3 選格式時取消 → 回 null', pn, null);
     ok('M3 沒給 choose → 照舊報錯', (pr || '').includes('分不出'), pr);
+
+    /* PG1：擴充頁的 package.json（見 開發筆記 D219）——contributes.pages、engines.daybookPage，每種壞法都造一個 */
+    {
+      const pgRoot = tmpDir();
+      const mkPage = (folder, pkg = {}) => {
+        const d = path.join(pgRoot, folder);
+        fs.mkdirSync(d);
+        fs.writeFileSync(path.join(d, 'package.json'), JSON.stringify({ name: folder, version: '1.0.0', engines: { daybook: '^' + appV, daybookPage: 1 },
+          contributes: { pages: [{ id: 'main', label: folder + ' 頁' }] }, ...pkg }));
+        fs.writeFileSync(path.join(d, 'index.js'), '');
+      };
+      mkPage('a-page');
+      mkPage('b-both', { contributes: { pages: [{ id: 'p-1', label: '頁一' }, { id: 'p-2', label: '頁二' }], importFormats: [{ id: 'f', label: '格式', hint: 'h', extensions: ['txt'] }] } });
+      mkPage('c-name', { name: 'C_Page' });
+      mkPage('d-noapi', { engines: { daybook: '^' + appV } });
+      mkPage('e-badid', { contributes: { pages: [{ id: 'Main', label: 'x' }] } });
+      mkPage('f-dupid', { contributes: { pages: [{ id: 'a', label: 'x' }, { id: 'a', label: 'y' }] } });
+      mkPage('g-nolabel', { contributes: { pages: [{ id: 'a' }] } });
+      mkPage('h-newapi', { engines: { daybook: '^' + appV, daybookPage: 99 } });
+      mkPage('i-fmtonly', { name: 'I_Fmt', engines: { daybook: '^' + appV }, contributes: { importFormats: [{ id: 'f', label: '格式', hint: 'h', extensions: ['txt'] }] } });
+      const ps = extMod.scan(pgRoot, appV, {});
+      const pick = (folder, ...keys) => { const x = ps.find(e => e.folder === folder); return keys.map(k => x[k]); };
+      check('PG1 只有擴充頁也是好的擴充：未啟用；pages、介面版本照 package.json', pick('a-page', 'state', 'reason', 'pages', 'pageApi', 'formats', 'exportFormats'),
+        ['disabled', '', [{ id: 'main', label: 'a-page 頁' }], 1, [], []]);
+      check('PG1 匯入格式和擴充頁可以在同一個擴充', pick('b-both', 'state', 'pages', 'formats'),
+        ['disabled', [{ id: 'p-1', label: '頁一' }, { id: 'p-2', label: '頁二' }], [{ id: 'f', label: '格式', hint: 'h', extensions: ['txt'] }]]);
+      check('PG1 壞掉的：每一種寫原因', ['c-name', 'd-noapi', 'e-badid', 'f-dupid', 'g-nolabel'].map(f => pick(f, 'state', 'reason')),
+        [['broken', '有 pages 的擴充，package.json 的 name 只能用英文小寫、數字、-'],
+          ['broken', '有 pages 的擴充要寫 engines.daybookPage（擴充頁介面的版本，整數，例如 1）'],
+          ['broken', 'contributes.pages 每一頁都要有 id（英文小寫、數字、-）、label'], ['broken', 'contributes.pages 的 id 重複'],
+          ['broken', 'contributes.pages 每一頁都要有 id（英文小寫、數字、-）、label']]);
+      check('PG1 擴充頁介面的版本不認得：版本不合，寫要哪一版、這版認得哪一版', pick('h-newapi', 'state', 'reason'),
+        ['incompatible', `要擴充頁介面 99，這版 daybook 認得的是 ${extMod.PAGE_API.join('、')}`]);
+      check('PG1 沒有擴充頁的照舊：name 不限英文小寫、不用寫 daybookPage', pick('i-fmtonly', 'state', 'pages', 'pageApi'), ['disabled', [], null]);
+    }
+
+    /* PG2：擴充頁的後台（見 開發筆記 D219）——真的開子程序跑 page-host.js（正式是 utilityProcess），pages.js 管開、關、互傳 */
+    {
+      const pagesMod = require(path.join(ROOT, 'src/main/pages.js'));
+      const forkPage = () => {
+        const c = require('child_process').fork(path.join(ROOT, 'src/main/page-host.js'), [], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+        children.push(c);
+        return { postMessage: m => c.send(m), on: (e, fn) => c.on(e, fn), kill: () => c.kill() };
+      };
+      const codeRoot = tmpDir(), dataRoot = tmpDir();
+      const backend = (name, code) => {
+        const file = path.join(codeRoot, name + '.js');
+        fs.writeFileSync(file, code);
+        return { name, displayName: '顯示名' + name, file };
+      };
+      const table = {
+        good: backend('good', `const fs = require('fs'), path = require('path');
+let started = 0;
+module.exports = {
+  activate(ctx) { started++; fs.writeFileSync(path.join(ctx.dataDir, 'pid.txt'), String(process.pid)); ctx.post('hello', { name: ctx.name, d: undefined }); },
+  commands: {
+    echo: args => ({ args, started }),
+    async later(args) { await new Promise(r => setTimeout(r, 30 * (3 - args.n))); return args.n * 2; },
+    boom() { throw new Error('故意的'); },
+    fn: () => ({ f: () => 1, x: 1 }),
+    big: () => 1n,
+    slow: () => new Promise(r => setTimeout(() => r('慢'), 1500)),
+    push(args, ctx) { ctx.post('pushed', args); return 'ok'; },
+    die() { process.exit(3); },
+  },
+};`),
+        noact: backend('noact', "module.exports = { commands: { hi: () => 'hi' } };"),
+        actboom: backend('actboom', "module.exports = { activate() { throw new Error('開不了'); }, commands: { hi: () => 'hi' } };"),
+        acthang: backend('acthang', "module.exports = { activate: () => new Promise(() => {}), commands: { hi: () => 'hi' } };"),
+        syntax: backend('syntax', 'module.exports = {'),
+      };
+      const sent = [];
+      const pg = pagesMod.createPages({ find: n => table[n] || null, fork: forkPage, dataRoot: () => dataRoot, send: p => sent.push(p), startMs: 2000, callMs: 500 });
+      const until = async (cond, ms = 3000) => { const t = Date.now(); while (Date.now() - t < ms) { if (cond()) return true; await new Promise(r => setTimeout(r, 20)); } return cond(); };
+      const pidFile = path.join(dataRoot, 'good', 'pid.txt');
+      const events = () => sent.filter(p => p.ext === 'good');
+
+      ok('PG2 沒叫過：後台還沒開（存東西的資料夾也還沒建）', !fs.existsSync(path.join(dataRoot, 'good')));
+      await pg.start('good');
+      const pid1 = fs.existsSync(pidFile) ? fs.readFileSync(pidFile, 'utf8') : null;
+      ok('PG2 start：開好後台、activate 跑過（dataDir 建好給它寫）', !!pid1, pid1);
+      ok('PG2 activate 裡 ctx.post 送的事件到得了畫面那邊（照 JSON 轉過，undefined 不見）',
+        await until(() => events().some(p => p.type === 'event' && p.event === 'hello')) && same(events()[0], { ext: 'good', type: 'event', event: 'hello', data: { name: 'good' } }), JSON.stringify(sent));
+      check('PG2 call：回指令回的；同一個程序（activate 只跑一次）', [await pg.call('good', 'echo', { a: [1, '二'] }), await pg.call('good', 'echo')],
+        [{ args: { a: [1, '二'] }, started: 1 }, { args: null, started: 1 }]);
+      check('PG2 同時叫兩個 async 指令：各回各的（慢的先叫也不會搞混）', await Promise.all([pg.call('good', 'later', { n: 1 }), pg.call('good', 'later', { n: 2 })]), [2, 4]);
+      const boom = await rejects(() => pg.call('good', 'boom'));
+      ok('PG2 指令丟錯：回錯，寫是哪個擴充、哪個指令、訊息', (boom || '').includes('顯示名good') && boom.includes('「boom」') && boom.includes('故意的'), boom);
+      const nope = await rejects(() => pg.call('good', 'nope')), proto = await rejects(() => pg.call('good', 'toString'));
+      ok('PG2 沒有這個指令（繼承來的 toString 也不算）：回錯', (nope || '').includes('沒有指令「nope」') && (proto || '').includes('沒有指令「toString」'), JSON.stringify([nope, proto]));
+      check('PG2 回的東西照 JSON 轉：函式不見', await pg.call('good', 'fn'), { x: 1 });
+      const big = await rejects(() => pg.call('good', 'big'));
+      ok('PG2 回的東西轉不成 JSON（BigInt）：回錯，不會卡住', (big || '').includes('「big」'), big);
+      const slow = await rejects(() => pg.call('good', 'slow'));
+      ok('PG2 指令超過 callMs 沒回：回錯；後台不關，別的指令照樣能叫', (slow || '').includes('超過 0.5 秒沒回') && same(await pg.call('good', 'echo', 1), { args: 1, started: 1 }), slow);
+      check('PG2 指令裡 ctx.post：畫面那邊收得到', [await pg.call('good', 'push', { n: 5 }), await until(() => events().some(p => p.event === 'pushed')) && events().find(p => p.event === 'pushed').data], ['ok', { n: 5 }]);
+      const die = await rejects(() => pg.call('good', 'die'));
+      ok('PG2 後台自己結束：等著的回錯（寫 exit 碼）、畫面那邊收到 exit', (die || '').includes('後台結束了（exit 3）') && await until(() => events().some(p => p.type === 'exit' && p.code === 3)), JSON.stringify([die, events()]));
+      const again = await pg.call('good', 'echo', 2);
+      const pid2 = fs.readFileSync(pidFile, 'utf8');
+      ok('PG2 結束之後再叫：開一個新的（activate 又跑一次、程序不同）', same(again, { args: 2, started: 1 }) && pid2 !== pid1, JSON.stringify([again, pid1, pid2]));
+      const exits = () => events().filter(p => p.type === 'exit').length;
+      pg.stop('good');
+      ok('PG2 stop：後台關掉（畫面那邊收到 exit）', await until(() => exits() === 2), JSON.stringify(events()));
+      const pid3 = (await pg.call('good', 'echo', 3), fs.readFileSync(pidFile, 'utf8'));
+      ok('PG2 stop 之後再叫：開新的', pid3 !== pid2, JSON.stringify([pid2, pid3]));
+      check('PG2 沒有 activate 也能叫指令', await pg.call('noact', 'hi'), 'hi');
+      const notOn = await rejects(() => pg.call('沒有', 'hi'));
+      ok('PG2 沒啟用、沒有擴充頁的：回錯，不開程序', (notOn || '').includes('擴充「沒有」沒有啟用，或沒有提供擴充頁'), notOn);
+      const actBoom = await rejects(() => pg.call('actboom', 'hi')), syntax = await rejects(() => pg.start('syntax'));
+      ok('PG2 activate 丟錯、程式檔語法錯：開不起來，寫原因', (actBoom || '').includes('顯示名actboom」的後台開不起來：開不了') && (syntax || '').includes('顯示名syntax」的後台開不起來'), JSON.stringify([actBoom, syntax]));
+      const hang = await rejects(() => pg.start('acthang'));
+      ok('PG2 activate 一直不回：超過 startMs 停掉', (hang || '').includes('後台開太久（超過 2 秒），已經停掉'), hang);
+      pg.stop('good');
+      pg.stop('noact');
+    }
 
     /* 請 AI 寫的擴充（見 開發筆記 D056）：拿範例改個名字當成 AI 回的 */
     const ai = require(path.join(ROOT, 'src/main/ai-ext.js'));

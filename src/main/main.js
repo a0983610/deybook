@@ -15,6 +15,7 @@ const srch = require('../shared/search.js');
 const { FORMATS, EXPORT_FORMATS, formatName, exportData } = require('../shared/formats/index.js');
 const imp = require('../shared/import.js');
 const exts = require('./extensions.js');
+const pages = require('./pages.js');
 const aiExt = require('./ai-ext.js');
 const skins = require('./skins.js');
 const winState = require('./window-state.js');
@@ -111,6 +112,17 @@ const scanExts = () => exts.scan(extDir(), app.getVersion(), extEnabled());
 const forkExtHost = () => utilityProcess.fork(path.join(__dirname, 'ext-host.js'), [], {
   serviceName: 'daybook 擴充',   // 不翻：程序的內部名稱
   env: { ...process.env, DAYBOOK_LANG_DIR: langDir(), DAYBOOK_LANG_ID: langId() || '' },
+});
+/* 擴充頁的後台（見 開發筆記 D217、D219）：一個擴充一個 utilityProcess（page-host.js），第一次要用才開，一直跑到 daybook 關掉、停用。
+   給它存東西的資料夾在使用者資料底下的 extension-data\<名稱>（正式是 %APPDATA%\daybook\extension-data）；送給畫面的走 page:event */
+const pageHosts = pages.createPages({
+  find: name => scanExts().find(x => x.name === name && x.state === 'enabled' && x.pages.length) || null,
+  fork: ext => utilityProcess.fork(path.join(__dirname, 'page-host.js'), [], {
+    serviceName: `daybook 擴充頁 ${ext.name}`,   // 不翻：程序的內部名稱
+    env: { ...process.env, DAYBOOK_LANG_DIR: langDir(), DAYBOOK_LANG_ID: langId() || '' },
+  }),
+  dataRoot: () => path.join(app.getPath('userData'), 'extension-data'),
+  send: payload => { if (win && !win.isDestroyed()) win.webContents.send('page:event', payload); },
 });
 
 /* 外觀包（見 開發筆記 D062）：放在使用者資料底下的 skins\（正式是 %APPDATA%\daybook\skins）。
@@ -628,7 +640,9 @@ ipcMain.handle('files:open', async (_, key) => {
   }
 });
 /* 「格式」頁（D055、D056、D078、D081）的 handler 在 extensions.js（D190）；extList 是擴充清單，「請 AI 寫」裝好之後也回它 */
-const { extList } = exts.setupIpc({ extDir, extEnabled, setExtEnabled, scanExts, sys });
+const { extList } = exts.setupIpc({ extDir, extEnabled, setExtEnabled, scanExts, sys, stopPage: name => pageHosts.stop(name) });
+/* 擴充頁的後台（D219）：畫面叫的 page:start、page:call 在 pages.js。daybook 關掉時 Electron 自己會關掉 utilityProcess，不另外關（D219 實測） */
+pages.setupIpc({ pages: pageHosts });
 
 /* 「外觀」頁（D062、D066、D073）的 handler 在 skins.js（D190） */
 skins.setupIpc({ win: () => win, skinDir, skinEnabled, setSkinEnabled, scanSkins, argPickImage, sys });

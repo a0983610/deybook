@@ -6413,6 +6413,78 @@ async function run(tmpRoot) {
     await app12.close();
   }
 
+  // E165：擴充頁的後台（見 開發筆記 D219）——--user-data 另開一個，extensions\ 放一個只有擴充頁的擴充（後台把自己的 pid 寫進 dataDir）：
+  // 「管理擴充…」列出擴充頁、啟用前的提醒；啟用了也還沒開後台，第一次叫才開；叫指令、後台送的事件；停用就關、再叫回錯；
+  // 重新啟用再叫開新的；正常關掉 daybook，後台也關
+  const ud165 = path.join(tmpRoot, 'profile165'), data165 = path.join(tmpRoot, 'data165');
+  const ext165 = path.join(ud165, 'extensions', 'e2e-page');
+  fs.mkdirSync(data165);
+  fs.mkdirSync(ext165, { recursive: true });
+  fs.writeFileSync(path.join(ud165, 'settings.json'), JSON.stringify({ dataDir: data165 }));
+  fs.writeFileSync(path.join(ext165, 'package.json'), JSON.stringify({ name: 'e2e-page', displayName: 'E2E 擴充頁', version: '1.0.0',
+    engines: { daybook: '^' + JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version, daybookPage: 1 },
+    contributes: { pages: [{ id: 'main', label: 'E2E 頁' }] } }));
+  fs.writeFileSync(path.join(ext165, 'index.js'), `const fs = require('fs'), path = require('path');
+module.exports = {
+  activate(ctx) { fs.writeFileSync(path.join(ctx.dataDir, 'pid.txt'), String(process.pid)); },
+  commands: { echo: a => a, push(a, ctx) { ctx.post('pushed', a); return 'ok'; }, fn: () => ({ f: () => 1, x: 1 }) },
+};`);
+  const pid165 = () => { try { return Number(fs.readFileSync(path.join(ud165, 'extension-data', 'e2e-page', 'pid.txt'), 'utf8')); } catch { return null; } };
+  const alive165 = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  const app165 = await launch(pw, ['--user-data', ud165]);
+  let pidA = null, pidB = null;
+  try {
+    const w = app165.page;
+    const row = '#extTable tr[data-ext="e2e-page"]';
+    const state = () => w.$eval(row + ' .extState', e => e.dataset.state).catch(() => null);
+    const call = (cmd, args) => w.evaluate(([c, a]) => window.daybook.pageCall('e2e-page', c, a).then(v => ({ v }), e => ({ e: e.message })), [cmd, args]);
+    const events = () => w.evaluate(() => window.__pe);
+    await waitFor(async () => (await w.$$('#cards .card, #cards .empty')).length > 0, 8000);
+    await w.evaluate(() => { window.__pe = []; window.daybook.onPageEvent(p => window.__pe.push(p)); });
+    await viaSettings(w, '#fmtBtn');
+    await waitFor(() => w.isVisible('#fmt'));
+    await w.click('#extManage');
+    await waitFor(() => w.isVisible('#extList'));
+    const text = await w.textContent(row);
+    ok('E165 「管理擴充…」列出擴充頁、未啟用', text.includes('E2E 擴充頁 1.0.0') && text.includes('擴充頁：E2E 頁') && (await state()) === 'disabled', text);
+    await w.click(row + ' [data-act="ask"]');
+    const warn = await w.textContent(row + ' .extConfirm[data-kind="on"]');
+    ok('E165 啟用前的提醒：點開頁籤時開始執行、一直跑到關掉 daybook、可以連網（沒有匯入、匯出的不提）',
+      warn.includes('點開它的頁籤時開始執行、一直跑到關掉 daybook') && warn.includes('連上網路') && !warn.includes('匯出'), warn);
+    await w.click(row + ' [data-act="on"]');
+    ok('E165 啟用了：後台還沒開（第一次用到才開）', await waitFor(async () => (await state()) === 'enabled') && pid165() === null, String(pid165()));
+    const r0 = await w.evaluate(() => window.daybook.pageStart('e2e-page').then(() => 'ok', e => e.message));
+    pidA = pid165();
+    const r1 = await call('echo', { a: [1, '二'] });
+    ok('E165 pageStart：開後台（activate 跑過）；再叫指令是同一個後台、回指令回的', r0 === 'ok' && !!pidA && alive165(pidA)
+      && same(r1, { v: { a: [1, '二'] } }) && pid165() === pidA, JSON.stringify([r0, pidA, r1]));
+    const r2 = await call('push', { n: 5 });
+    ok('E165 後台 ctx.post 送的事件，畫面收得到；同一個後台', same(r2, { v: 'ok' }) && pid165() === pidA
+      && await waitFor(async () => same((await events()).filter(p => p.type === 'event'), [{ ext: 'e2e-page', type: 'event', event: 'pushed', data: { n: 5 } }])), JSON.stringify(await events()));
+    const rf = await call('fn');
+    ok('E165 回的東西有函式：照 JSON 轉，函式不見（utilityProcess 直接傳會丟錯）', same(rf, { v: { x: 1 } }), JSON.stringify(rf));
+    const r3 = await call('nope');
+    ok('E165 沒有的指令：回錯，寫是哪個擴充、哪個指令', (r3.e || '').includes('擴充「E2E 擴充頁」的指令「nope」出錯') && r3.e.includes('沒有指令「nope」'), JSON.stringify(r3));
+    await w.click(row + ' [data-act="off"]');
+    ok('E165 停用：後台關掉，畫面收到 exit', await waitFor(async () => (await state()) === 'disabled' && !alive165(pidA)
+      && (await events()).some(p => p.type === 'exit')), JSON.stringify(await events()));
+    const r4 = await call('echo', 1);
+    ok('E165 停用了再叫：回錯、不開後台', (r4.e || '').includes('擴充「e2e-page」沒有啟用，或沒有提供擴充頁') && pid165() === pidA, JSON.stringify(r4));
+    await w.click(row + ' [data-act="ask"]');
+    await w.click(row + ' [data-act="on"]');
+    await waitFor(async () => (await state()) === 'enabled');
+    const r5 = await call('echo', 2);
+    pidB = pid165();
+    ok('E165 重新啟用再叫：開一個新的後台', same(r5, { v: 2 }) && pidB !== pidA && alive165(pidB), JSON.stringify([r5, pidA, pidB]));
+    await w.keyboard.press('Escape');
+    await w.evaluate(() => window.close());   // 正常關掉（同 E119）：走 will-quit
+    await waitFor(() => !alive165(app165.pid), 8000);
+    ok('E165 正常關掉 daybook：後台也關掉', await waitFor(() => !alive165(pidB), 5000), String(pidB));
+  } finally {
+    await app165.close();
+    for (const p of [pidA, pidB]) if (p && alive165(p)) process.kill(p);   // 測試壞掉時不留下後台
+  }
+
   // E59：記住視窗大小、位置、最大化（見 開發筆記 D082）——沒記過照預設開，關掉時記下來；改成記 1000×700 再開，照記的開。
   // 用 Windows 的關視窗（WM_CLOSE，跟按 ✕、Alt+F4 一樣）關，才走得到關掉時記；安靜跑時視窗在螢幕外、不能放大（D052），只比大小
   const ud10 = path.join(tmpRoot, 'profile10');

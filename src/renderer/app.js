@@ -4768,8 +4768,13 @@ async function showFmt() {
 const EXT_STATE = { enabled: L('已啟用'), disabled: L('未啟用'), incompatible: L('版本不合'), broken: L('壞掉了') };
 const outText = f => L('{label}（.{ext}，{hint}）', { label: f.label, ext: f.extension, hint: f.hint });   // 匯出格式：多寫副檔名
 const fmtText = f => L('{label}（{hint}）', { label: f.label, hint: f.hint });
-/* 啟用前的提醒：擴充的程式什麼時候會跑，照它提供匯入、匯出哪幾種（整句一個，換語言才翻得順，D131） */
-const extWarn = x => (x.formats.length && x.exportFormats.length
+/* 啟用前的提醒：擴充的程式什麼時候會跑，照它提供匯入、匯出哪幾種（整句一個，換語言才翻得順，D131）。
+   有擴充頁的（D219）：後台點開頁籤就開始跑、一直跑到關掉 daybook，另外講 */
+const extWarn = x => (x.pages.length
+  ? (x.formats.length || x.exportFormats.length
+    ? L('「{name}」的程式會在你點開它的頁籤時開始執行、一直跑到關掉 daybook，匯入、匯出時也會執行；可以讀寫你電腦上所有你能碰的檔案、連上網路（跟 VS Code 的擴充一樣，沒有隔離）。確定是信得過的人給的再啟用。', { name: x.displayName })
+    : L('「{name}」的程式會在你點開它的頁籤時開始執行、一直跑到關掉 daybook；可以讀寫你電腦上所有你能碰的檔案、連上網路（跟 VS Code 的擴充一樣，沒有隔離）。確定是信得過的人給的再啟用。', { name: x.displayName }))
+  : x.formats.length && x.exportFormats.length
   ? L('「{name}」的程式會在你按「匯入…」或匯出時執行，可以讀寫你電腦上所有你能碰的檔案（跟 VS Code 的擴充一樣，沒有隔離）。確定是信得過的人給的再啟用。', { name: x.displayName })
   : x.formats.length
     ? L('「{name}」的程式會在你按「匯入…」時執行，可以讀寫你電腦上所有你能碰的檔案（跟 VS Code 的擴充一樣，沒有隔離）。確定是信得過的人給的再啟用。', { name: x.displayName })
@@ -4781,13 +4786,14 @@ function renderExts(r) {
     const { tr, td } = packRow({
       ext: x.name,
       folder: x.folder,   // 刪除用資料夾名稱找（壞掉的、name 重複的也刪得到，同外觀包，見 開發筆記 D073、D081）
-      find: [x.displayName, x.name, x.folder, ...x.formats.map(f => f.label), ...x.exportFormats.map(f => f.label)].join('\n').toLowerCase(),
+      find: [x.displayName, x.name, x.folder, ...x.formats.map(f => f.label), ...x.exportFormats.map(f => f.label), ...x.pages.map(p => p.label)].join('\n').toLowerCase(),
     }, x.displayName, x.version, x.state, x.reason ? L('{state}：{reason}', { state: EXT_STATE[x.state], reason: x.reason }) : EXT_STATE[x.state]);
     if (x.state === 'enabled') td.append(packBtn(L('停用'), 'off'));
     if (x.state === 'disabled') td.append(packBtn(L('啟用'), 'ask'));
     td.append(packBtn(L('刪除'), 'delAsk'));
     if (x.formats.length) td.append(el('p', null, L('匯入：{list}', { list: joinList(x.formats.map(fmtText)) })));
     if (x.exportFormats.length) td.append(el('p', null, L('匯出：{list}', { list: joinList(x.exportFormats.map(outText)) })));
+    if (x.pages.length) td.append(el('p', null, L('擴充頁：{list}', { list: joinList(x.pages.map(p => p.label)) })));   // D219
     // 啟用、刪除都先問一次：按了展開底下那塊，再按「確定…」才做（D055、D081）
     if (x.state === 'disabled') packConfirm(td, extWarn(x), [L('確定啟用'), 'on'], 'cancel', 'on');
     packConfirm(td, L('把「{name}」的資料夾（{folder}）丟到資源回收筒？要救回來，到資源回收筒還原就好。', { name: x.displayName, folder: x.folder }), [L('確定刪除'), 'del'], 'delCancel', 'del');
