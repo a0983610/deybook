@@ -5628,12 +5628,8 @@ async function run(tmpRoot) {
     const row = name => `#extTable tr[data-ext="${name}"]`;
     const stateOf = name => w5.$eval(row(name) + ' .extState', e => [e.dataset.state, e.textContent]).catch(() => null);
     const visible = sel => w5.isVisible(sel).catch(() => false);
-    // 擴充清單另開一張（見 開發筆記 D085）：齒輪「設定」的「擴充…」打開（D220）；格式頁開著時先關掉（蓋著的時候點不到齒輪）
-    const openExts = async () => {
-      if (await visible('#fmt')) { await w5.keyboard.press('Escape'); await waitFor(async () => !(await visible('#fmt'))); }
-      await viaSettings(w5, '#extBtn');
-      await waitFor(() => visible('#extList'));
-    };
+    // 擴充清單另開一張（見 開發筆記 D085）：格式頁開著時按「管理擴充…」
+    const openExts = async () => { await w5.click('#extManage'); await waitFor(() => visible('#extList')); };
     const shownExts = () => w5.$$eval('#extTable tr', trs => trs.filter(t => !t.hidden).map(t => t.dataset.ext));
     await waitFor(async () => (await w5.$$('#dayList button')).length > 0, 8000);
     const journal5 = path.join(picked5, 'journal');
@@ -5649,11 +5645,11 @@ async function run(tmpRoot) {
     const builtinOut5 = await w5.textContent('#fmtBuiltinOut');
     ok('E43 格式頁列出內建的匯出格式（D078）', builtinOut5.includes('daybook Markdown（.md，') && builtinOut5.includes('Excel（.xlsx，'), builtinOut5);
     ok('E43 頁面標題是「格式」（D078 改名）', (await w5.textContent('#fmt h2')) === '格式', await w5.textContent('#fmt h2'));
-    ok('E61 格式頁不列擴充：寫去齒輪「設定」的「擴充…」（D220）；清單那張沒開', (await w5.textContent('#fmt')).includes('在齒輪「設定」的「擴充…」')
-      && (await w5.$$('#fmt #extManage, #fmt #extSum')).length === 0 && !(await visible('#extList')), await w5.textContent('#fmt'));
+    ok('E61 格式頁上只有摘要：已裝 4 個、啟用 0 個；清單那張還沒開', (await w5.textContent('#extSum')) === '已裝 4 個、啟用 0 個'
+      && !(await visible('#extList')) && !(await visible('#extTable')), await w5.textContent('#extSum'));
     await openExts();
-    ok('E61 齒輪「設定」的「擴充…」：清單那張打開、游標在搜尋框', (await w5.evaluate(() => document.activeElement.id)) === 'extFind'
-      && (await w5.textContent('#extList h2')) === '擴充' && !(await visible('#fmt')));
+    ok('E61 按「管理擴充…」：清單那張蓋上來、游標在搜尋框，格式頁還在底下', await visible('#fmt')
+      && (await w5.evaluate(() => document.activeElement.id)) === 'extFind' && (await w5.textContent('#extList h2')) === '擴充');
     ok('E43 擴充資料夾＝設定資料夾的 extensions', (await w5.textContent('#fExt')) === extRoot, await w5.textContent('#fExt'));
     ok('E43 四個擴充照資料夾名稱排，壞掉的用資料夾名稱', same(await w5.$$eval('#extTable tr', trs => trs.map(t => t.dataset.ext)), ['daybook-example-dated', 'b-new', 'c-broken', 'd-throws'])
       && !(await visible('#extNone')), JSON.stringify(await w5.$$eval('#extTable tr', trs => trs.map(t => t.dataset.ext))));
@@ -5697,7 +5693,9 @@ async function run(tmpRoot) {
       && same(settings5().extensions, { 'daybook-example-dated': exV }) && settings5().dataDir === picked5, JSON.stringify(settings5()));
     ok('E61 啟用後清單重畫：搜的字留著、還是只列範例', same(await shownExts(), ['daybook-example-dated']) && (await w5.inputValue('#extFind')) === '日期 範例', JSON.stringify(await shownExts()));
     await w5.keyboard.press('Escape');
-    ok('E61 Esc 關掉清單那張', await waitFor(async () => !(await visible('#extList'))));
+    ok('E61 Esc 先只關清單那張、回到格式頁；摘要跟著變（啟用 1 個）', await waitFor(async () => !(await visible('#extList'))) && await visible('#fmt')
+      && (await w5.textContent('#extSum')) === '已裝 4 個、啟用 1 個', await w5.textContent('#extSum'));
+    await w5.keyboard.press('Escape');
 
     // 用範例擴充匯入：期望值＝範例自己的 parse 拆出來、再經 daybook 檢查的
     const want5 = checkParsed(require(path.join(EXAMPLE, 'index.js')).formats['dated-txt'].parse(readN(sample5)));
@@ -5708,11 +5706,14 @@ async function run(tmpRoot) {
     ok('E43 提示寫認成擴充的格式', await waitFor(async () => (await toast5()).includes(`匯入 ${want5.days.length} 天（日期分隔純文字，擴充「範例：日期分隔純文字」）`)), await toast5());
 
     // detect 會丟錯的擴充：啟用後匯入報錯寫是哪個擴充，daybook 照常能用；停用後設定檔拿掉它
+    await viaSettings(w5, '#fmtBtn');
+    await waitFor(() => visible('#fmt'));
     await openExts();
     ok('E61 再打開清單：搜尋框清空、四個都列', (await w5.inputValue('#extFind')) === '' && (await shownExts()).length === 4, JSON.stringify(await shownExts()));
     await w5.click(row('d-throws') + ' [data-act="ask"]');
     await w5.click(row('d-throws') + ' [data-act="on"]');
     await waitFor(async () => (await stateOf('d-throws') || [])[0] === 'enabled');
+    await w5.keyboard.press('Escape');
     await w5.keyboard.press('Escape');
     const before5 = fs.readdirSync(journal5, { recursive: true }).length;
     await viaSettings(w5, '#importBtn');
@@ -5725,16 +5726,14 @@ async function run(tmpRoot) {
     ok('E43 停用：變回未啟用，設定檔只剩範例', await waitFor(async () => (await stateOf('d-throws') || [])[0] === 'disabled')
       && same(settings5().extensions, { 'daybook-example-dated': exV }), JSON.stringify(settings5()));
     await w5.mouse.click(5, 60);   // 標題列（35px，D100）底下的背景
-    ok('E61 點外面關掉清單那張', await waitFor(async () => !(await visible('#extList'))));
-    await viaSettings(w5, '#fmtBtn');   // E44 接著在格式頁寫
-    await waitFor(() => visible('#fmt'));
+    ok('E61 點外面只關清單那張、格式頁還開著', await waitFor(async () => !(await visible('#extList'))) && await visible('#fmt'));
 
     // E44：請 AI 寫一個新的格式（見 開發筆記 D056）——接著 E43：範例還啟用著、資料夾已經匯過 sample.txt、匯入格式頁開著。
     // 拿範例改個名字當成 AI 回的
     const ai = require(path.join(ROOT, 'src/main/ai-ext.js'));
     const aiText = () => w5.textContent('#aiResult').catch(() => '');
     ok('E44 「格式…」在齒輪「設定」選單「自訂」那類的第一個（D078 改名、D092 搬進設定、D098 分類）', (await w5.$$('#settingsMenu #setCatCustom + #fmtBtn')).length === 1 && (await w5.textContent('#fmtBtn')) === '格式…');
-    ok('E61 「擴充…」緊接在「格式…」後面（D220）', (await w5.$$('#settingsMenu #fmtBtn + #extBtn')).length === 1 && (await w5.textContent('#extBtn')) === '擴充…');
+    ok('E61 「擴充…」（擴充頁的擴充，D222）緊接在「格式…」後面（D220）', (await w5.$$('#settingsMenu #fmtBtn + #extBtn')).length === 1 && (await w5.textContent('#extBtn')) === '擴充…');
     ok('E44 頁面上的 prompt＝這一版的 prompt', (await w5.textContent('#aiPromptText')) === ai.buildPrompt(appV));
     await w5.click('#aiCopy');
     ok('E44 複製 prompt：複製的就是 prompt（測試寫到檔，不碰剪貼簿）', await waitFor(() => readN(clip5) === ai.buildPrompt(appV)));
@@ -5773,13 +5772,11 @@ async function run(tmpRoot) {
     ok('E44 已啟用的範例也認得 sample.txt：試跑用 AI 寫的、照樣過，預覽寫範例也認得、匯入時會問；還沒裝（D058）',
       await waitFor(async () => (await visible('#aiInstall')) && (await aiText()).includes('「日期分隔純文字」（擴充「範例：日期分隔純文字」）也認得這個檔，匯入時會問你'))
       && !fs.existsSync(aiDir), await aiText());
-    await openExts();   // 格式頁先關掉（D220）
+    await openExts();
     await w5.click(row('daybook-example-dated') + ' [data-act="off"]');
     await waitFor(async () => (await stateOf('daybook-example-dated') || [])[0] === 'disabled');
     await w5.click('#extListClose');
-    ok('E61 ✕ 關掉清單那張', await waitFor(async () => !(await visible('#extList'))));
-    await viaSettings(w5, '#fmtBtn');
-    ok('E61 再打開格式頁：貼的字、試跑結果還在', await waitFor(() => visible('#fmt'))
+    ok('E61 ✕ 只關清單那張、回到格式頁（貼的字、試跑結果還在）', await waitFor(async () => !(await visible('#extList'))) && await visible('#fmt')
       && (await w5.inputValue('#aiReply')) === reply(exCode) && await visible('#aiInstall'));
     await w5.click('#aiTry');
     // 上一次的預覽會留到新結果出來：等到「也認得」那行不見，才是停用範例後的這一次
@@ -5799,16 +5796,20 @@ async function run(tmpRoot) {
       && same(JSON.parse(readN(path.join(aiDir, 'package.json'))), aiPkg) && readN(path.join(aiDir, 'index.js')) === exCode.replace(/\s+$/, '') + '\n'
       && settings5().extensions['ai-dated'] === aiPkg.version, JSON.stringify(settings5()));
     ok('E44 提示寫已安裝並啟用', (await aiText()).includes('已安裝並啟用「AI：日期分隔」'), await aiText());
+    ok('E61 裝好之後格式頁的摘要跟著變（範例剛停用，啟用的只有 ai-dated）', (await w5.textContent('#extSum')) === '已裝 5 個、啟用 1 個', await w5.textContent('#extSum'));
     ok('E44 安裝不匯入：資料資料夾一個檔都沒變', same(snapshot(picked5), data5Before));
     await w5.keyboard.press('Escape');
     ok('E44 Esc 關掉格式頁', await waitFor(async () => !(await visible('#fmt'))));
 
     // E45：兩種以上格式都認得要匯入的檔（見 開發筆記 D058）——接著 E44：ai-dated 裝好啟用了，再啟用範例，兩個都認得 sample.txt。
     // 啟動帶了 --pick-format「AI 日期分隔」：不跳視窗、當作選了它；它排在範例後面，選第一個的話會是範例
+    await viaSettings(w5, '#fmtBtn');
+    await waitFor(() => visible('#fmt'));
     await openExts();
     await w5.click(row('daybook-example-dated') + ' [data-act="ask"]');
     await w5.click(row('daybook-example-dated') + ' [data-act="on"]');
     await waitFor(async () => (await stateOf('daybook-example-dated') || [])[0] === 'enabled');
+    await w5.keyboard.press('Escape');
     await w5.keyboard.press('Escape');
     await viaSettings(w5, '#importBtn');
     ok('E45 範例和 AI 寫的都認得：用選的那一種匯入、提示寫它；日子都已經有，什麼都沒寫',
@@ -5874,6 +5875,8 @@ async function run(tmpRoot) {
     // E58：刪擴充（見 開發筆記 D081，照外觀包的 D073）——接著 E57：範例、ai-dated、ai-out 啟用著，d-throws 未啟用，b-new 版本不合，c-broken 壞掉。
     // 啟動帶了 --trash-dir：刪除改成搬進那個資料夾
     await w5.click('#expClose');   // 收起 E57 打開的匯出列
+    await viaSettings(w5, '#fmtBtn');
+    await waitFor(() => visible('#fmt'));
     await openExts();
     const delBox = name => row(name) + ' .extConfirm[data-kind="del"]';
     await w5.click(row('c-broken') + ' [data-act="delAsk"]');
@@ -5901,6 +5904,7 @@ async function run(tmpRoot) {
     ok('E58 刪啟用中的 ai-out：資料夾整個搬走（救得回來）、設定檔拿掉它、其他啟用的不動',
       await waitFor(async () => (await w5.$$(row('ai-out'))).length === 0) && fs.existsSync(path.join(trash5, 'ai-out', 'index.js')) && fs.existsSync(path.join(trash5, 'ai-out', 'package.json'))
       && !!enabled58['ai-out'] && same(settings5().extensions, Object.fromEntries(Object.entries(enabled58).filter(([k]) => k !== 'ai-out'))), JSON.stringify(settings5().extensions));
+    await w5.keyboard.press('Escape');
     await w5.keyboard.press('Escape');
     await viaSettings(w5, '#exportBtn');
     ok('E58 刪掉的匯出格式從下拉選單拿掉', await waitFor(async () => (await opts5()).length === 3 && !(await opts5()).some(([k]) => k.startsWith('ai-out/'))), JSON.stringify(await opts5()));
@@ -6410,11 +6414,11 @@ async function run(tmpRoot) {
     await app12.close();
   }
 
-  // E165：擴充頁的後台（見 開發筆記 D219）——--user-data 另開一個，extensions\ 放一個只有擴充頁的擴充（後台把自己的 pid 寫進 dataDir）：
-  // 「管理擴充…」列出擴充頁、啟用前的提醒；啟用了也還沒開後台，第一次叫才開；叫指令、後台送的事件；停用就關、再叫回錯；
+  // E165：擴充頁的後台（見 開發筆記 D219）——--user-data 另開一個，page-extensions\ 放一個擴充頁的擴充（D222；後台把自己的 pid 寫進 dataDir）：
+  // 齒輪「擴充…」列出它、啟用前的提醒；「格式」頁的擴充清單不列它；啟用了也還沒開後台，第一次叫才開；叫指令、後台送的事件；停用就關、再叫回錯；
   // 重新啟用再叫開新的；正常關掉 daybook，後台也關
   const ud165 = path.join(tmpRoot, 'profile165'), data165 = path.join(tmpRoot, 'data165');
-  const ext165 = path.join(ud165, 'extensions', 'e2e-page');
+  const ext165 = path.join(ud165, 'page-extensions', 'e2e-page');
   fs.mkdirSync(data165);
   fs.mkdirSync(ext165, { recursive: true });
   fs.writeFileSync(path.join(ud165, 'settings.json'), JSON.stringify({ dataDir: data165 }));
@@ -6441,30 +6445,45 @@ $('push').onclick = () => daybook.call('push', { n: 7 });
 $('pick').onclick = async () => { $('picked').textContent = String(await daybook.pickFolder('選一個')); };
 $('hi').onclick = () => daybook.toast('哈囉 E166');
 </script>`);
-  const pid165 = () => { try { return Number(fs.readFileSync(path.join(ud165, 'extension-data', 'e2e-page', 'pid.txt'), 'utf8')); } catch { return null; } };
+  const pid165 = () => { try { return Number(fs.readFileSync(path.join(ud165, 'page-extension-data', 'e2e-page', 'pid.txt'), 'utf8')); } catch { return null; } };
+  const settings165 = () => JSON.parse(fs.readFileSync(path.join(ud165, 'settings.json'), 'utf8'));
   const alive165 = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
-  const picked165 = path.join(tmpRoot, 'picked165'), open165 = path.join(tmpRoot, 'open165.log');
+  const picked165 = path.join(tmpRoot, 'picked165'), open165 = path.join(tmpRoot, 'open165.log'), trash165 = path.join(tmpRoot, 'trash165');
   fs.mkdirSync(picked165);
-  const app165 = await launch(pw, ['--user-data', ud165, '--pick-page-dir', picked165, '--open-log', open165]);
+  fs.mkdirSync(trash165);   // --trash-dir 搬進去的地方要先在（同 E58）
+  const app165 = await launch(pw, ['--user-data', ud165, '--pick-page-dir', picked165, '--open-log', open165, '--trash-dir', trash165]);
   let pidA = null, pidB = null, pidC = null, pidD = null;
   try {
     const w = app165.page;
-    const row = '#extTable tr[data-ext="e2e-page"]';
+    const row = '#pageExtTable tr[data-ext="e2e-page"]';
     const state = () => w.$eval(row + ' .extState', e => e.dataset.state).catch(() => null);
     const call = (cmd, args) => w.evaluate(([c, a]) => window.daybook.pageCall('e2e-page', c, a).then(v => ({ v }), e => ({ e: e.message })), [cmd, args]);
     const events = () => w.evaluate(() => window.__pe);
     await waitFor(async () => (await w.$$('#cards .card, #cards .empty')).length > 0, 8000);
     await w.evaluate(() => { window.__pe = []; window.daybook.onPageEvent(p => window.__pe.push(p)); });
-    await viaSettings(w, '#extBtn');
+    // 「格式」頁的「管理擴充…」（格式擴充，照 1.101.1）不列擴充頁的擴充（D222）
+    await viaSettings(w, '#fmtBtn');
+    await waitFor(() => w.isVisible('#fmt'));
+    await w.click('#extManage');
     await waitFor(() => w.isVisible('#extList'));
+    ok('E165 「格式」頁的擴充清單不列擴充頁的擴充（D222：放在自己的資料夾）', (await w.$$('#extTable tr')).length === 0 && await w.isVisible('#extNone')
+      && (await w.textContent('#extSum')) === '還沒有裝', await w.textContent('#extSum'));
+    await w.keyboard.press('Escape');
+    await w.keyboard.press('Escape');
+    await waitFor(async () => !(await w.isVisible('#fmt')));
+    await viaSettings(w, '#extBtn');
+    await waitFor(() => w.isVisible('#pageExtList'));
     const text = await w.textContent(row);
-    ok('E165 齒輪「擴充…」的清單列出擴充頁、未啟用', text.includes('E2E 擴充頁 1.0.0') && text.includes('擴充頁：E2E 頁') && (await state()) === 'disabled', text);
+    ok('E165 齒輪「擴充…」的清單列出擴充頁的擴充、未啟用；資料夾是 page-extensions（D222）', text.includes('E2E 擴充頁 1.0.0') && text.includes('擴充頁：E2E 頁') && (await state()) === 'disabled'
+      && (await w.textContent('#fPageExt')) === path.join(ud165, 'page-extensions') && (await w.textContent('#pageExtList h2')) === '擴充', text);
     await w.click(row + ' [data-act="ask"]');
     const warn = await w.textContent(row + ' .extConfirm[data-kind="on"]');
     ok('E165 啟用前的提醒：點開頁籤時開始執行、一直跑到關掉 daybook、可以連網（沒有匯入、匯出的不提）',
       warn.includes('點開它的頁籤時開始執行、一直跑到關掉 daybook') && warn.includes('連上網路') && !warn.includes('匯出'), warn);
     await w.click(row + ' [data-act="on"]');
-    ok('E165 啟用了：後台還沒開（第一次用到才開）', await waitFor(async () => (await state()) === 'enabled') && pid165() === null, String(pid165()));
+    ok('E165 啟用了：後台還沒開（第一次用到才開）；設定檔記在 pageExtensions、不寫進格式擴充的 extensions（D222）',
+      await waitFor(async () => (await state()) === 'enabled') && pid165() === null && same(settings165().pageExtensions, { 'e2e-page': '1.0.0' }) && settings165().extensions === undefined,
+      JSON.stringify([pid165(), settings165()]));
     const r0 = await w.evaluate(() => window.daybook.pageStart('e2e-page').then(() => 'ok', e => e.message));
     pidA = pid165();
     const r1 = await call('echo', { a: [1, '二'] });
@@ -6562,7 +6581,7 @@ $('hi').onclick = () => daybook.toast('哈囉 E166');
       && ((await w.textContent('#toast').catch(() => '')) || '').includes('已重新載入「E2E 擴充頁」'), JSON.stringify([pidB, pidC]));
     // 停用：頁籤、網頁拿掉，正在看的回日記
     await viaSettings(w, '#extBtn');
-    await waitFor(() => w.isVisible('#extList'));
+    await waitFor(() => w.isVisible('#pageExtList'));
     await w.click(row + ' [data-act="off"]');
     ok('E166 停用：頁籤、網頁拿掉，回日記；外觀頁那列也拿掉', await waitFor(async () => (await w.$$(tab)).length === 0 && (await w.$$('#extPane iframe')).length === 0 && (await view()) === null)
       && (await w.$$('#tabBox .tabRow[data-ord="x_e2e-page_main"]')).length === 0);
@@ -6572,6 +6591,26 @@ $('hi').onclick = () => daybook.toast('哈囉 E166');
     await waitFor(async () => (await w.$$(tab)).length === 1);
     await w.click(tab);
     pidD = await waitFor(() => { const p = pid165(); return p && p !== pidC ? p : null; });
+    // 刪除（D222 的清單，照格式擴充的 D081）：資料夾丟到資源回收筒（測試帶 --trash-dir）、後台關掉、頁籤和網頁拿掉、回日記、設定檔拿掉
+    await viaSettings(w, '#extBtn');
+    await waitFor(() => w.isVisible('#pageExtList'));
+    await w.click(row + ' [data-act="delAsk"]');
+    await w.click(row + ' [data-act="del"]');
+    ok('E166 刪除：資料夾搬進資源回收筒、清單拿掉；後台關掉；頁籤、網頁拿掉、回日記；設定檔不記了',
+      await waitFor(async () => (await w.$$(row)).length === 0 && (await w.$$(tab)).length === 0 && (await w.$$('#extPane iframe')).length === 0 && (await view()) === null)
+      && fs.existsSync(path.join(trash165, 'e2e-page', 'page.html')) && !fs.existsSync(ext165) && await waitFor(() => !alive165(pidD), 5000)
+      && same(settings165().pageExtensions, {}), JSON.stringify([fs.existsSync(ext165), settings165()]));
+    // 放回來、啟用、點開，接著驗正常關掉
+    fs.cpSync(path.join(trash165, 'e2e-page'), ext165, { recursive: true });
+    await w.keyboard.press('Escape');
+    await viaSettings(w, '#extBtn');
+    await waitFor(async () => (await w.$$(row)).length === 1);
+    await w.click(row + ' [data-act="ask"]');
+    await w.click(row + ' [data-act="on"]');
+    await w.keyboard.press('Escape');
+    await waitFor(async () => (await w.$$(tab)).length === 1);
+    await w.click(tab);
+    pidD = await waitFor(() => { const p = pid165(); return p && p !== pidC && alive165(p) ? p : null; });
     await w.evaluate(() => window.close());   // 正常關掉（同 E119）
     await waitFor(() => !alive165(app165.pid), 8000);
     ok('E165 正常關掉 daybook：後台也關掉', !!pidD && await waitFor(() => !alive165(pidD), 5000), String(pidD));
@@ -6597,13 +6636,13 @@ $('hi').onclick = () => daybook.toast('哈囉 E166');
   git167(work167, 'add', '.');
   git167(work167, 'commit', '-m', 'E167 分支上的 commit');
   git167(work167, 'checkout', 'main');
-  const EXAMPLE_GIT = path.join(ROOT, 'examples', 'extensions', 'daybook-example-git');
+  const EXAMPLE_GIT = path.join(ROOT, 'examples', 'page-extensions', 'daybook-example-git');
   const udG = path.join(tmpRoot, 'profile167'), dataG = path.join(tmpRoot, 'data167');
   fs.mkdirSync(dataG);
-  fs.mkdirSync(path.join(udG, 'extensions'), { recursive: true });
-  fs.cpSync(EXAMPLE_GIT, path.join(udG, 'extensions', 'daybook-example-git'), { recursive: true });
+  fs.mkdirSync(path.join(udG, 'page-extensions'), { recursive: true });
+  fs.cpSync(EXAMPLE_GIT, path.join(udG, 'page-extensions', 'daybook-example-git'), { recursive: true });
   const verG = JSON.parse(fs.readFileSync(path.join(EXAMPLE_GIT, 'package.json'), 'utf8')).version;
-  fs.writeFileSync(path.join(udG, 'settings.json'), JSON.stringify({ dataDir: dataG, extensions: { 'daybook-example-git': verG } }));
+  fs.writeFileSync(path.join(udG, 'settings.json'), JSON.stringify({ dataDir: dataG, pageExtensions: { 'daybook-example-git': verG } }));
   const appG = await launch(pw, ['--user-data', udG, '--pick-page-dir', work167]);
   try {
     const w = appG.page;
@@ -6621,7 +6660,7 @@ $('hi').onclick = () => daybook.toast('哈囉 E166');
     ok('E167 選了資料夾：畫出全部分支的分支圖（main、feature、origin/main），寫目前在哪個分支；記在擴充自己的資料夾',
       !!g1 && g1.includes('E167 第一個 commit') && g1.includes('feature') && g1.includes('origin/main') && g1.includes('*')
       && (await text('#repo')).includes('（目前在 main）') && !(await page('#fetch').isDisabled())
-      && JSON.parse(fs.readFileSync(path.join(udG, 'extension-data', 'daybook-example-git', 'settings.json'), 'utf8')).repo.replace(/\\/g, '/').toLowerCase() === work167.replace(/\\/g, '/').toLowerCase(),
+      && JSON.parse(fs.readFileSync(path.join(udG, 'page-extension-data', 'daybook-example-git', 'settings.json'), 'utf8')).repo.replace(/\\/g, '/').toLowerCase() === work167.replace(/\\/g, '/').toLowerCase(),
       g1);
     ok('E167 分支名稱上色（.ref）', (await page('#graph .ref').allTextContents()).some(t => t.includes('HEAD -> main')));
     // 遠端多一個 commit（另一份 clone 推上去）：還沒抓之前看不到

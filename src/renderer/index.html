@@ -82,9 +82,9 @@
     </div>
     <div role="group" aria-labelledby="setCatCustom">
       <div id="setCatCustom" class="menuCat">自訂</div>
-      <button id="fmtBtn" type="button" role="menuitem" title="能匯入、匯出哪些格式；也可以請 AI 寫一個新的格式">格式…</button>
-      <!-- 擴充（D220）：原本在「格式」頁的「管理擴充…」，擴充多了擴充頁（D217）之後另開 -->
-      <button id="extBtn" type="button" role="menuitem" title="裝了哪些擴充（匯入、匯出的格式、擴充頁）：啟用、停用、刪除">擴充…</button>
+      <button id="fmtBtn" type="button" role="menuitem" title="能匯入、匯出哪些格式，裝了哪些擴充；也可以請 AI 寫一個新的格式">格式…</button>
+      <!-- 擴充（D222）：擴充頁的擴充（頁籤列多的那幾顆，D217）。匯入、匯出格式的擴充照舊在「格式」頁的「管理擴充…」 -->
+      <button id="extBtn" type="button" role="menuitem" title="裝了哪些擴充頁（頁籤列多的那幾顆）：啟用、停用、刪除">擴充…</button>
       <button id="skinBtn" type="button" role="menuitem" title="換背景圖、空白時的插圖（外觀包）；還原拉過的版面大小">外觀…</button>
       <button id="langBtn" type="button" role="menuitem" title="介面用哪個語言；也可以請 AI 翻一個新的語言">語言…</button>
       <button id="hotkeyBtn" type="button" role="menuitem" title="不管在用哪個程式，按一組鍵就叫出 daybook">快捷鍵…</button>
@@ -357,7 +357,7 @@
     <!-- 匯出（見 開發筆記 D035）：按齒輪「設定」的「匯出…」才出現，✕ 收起來（D098）；格式用下拉選單選（D078，內建的＋已啟用擴充的）；‹ › 換一週，跟回顧一樣（D088） -->
     <div id="exportBar" hidden>
       <span>匯出</span>
-      <select id="expFmt" title="匯出成哪一種格式（擴充的格式要先在左下角齒輪「設定」的「擴充」啟用）"></select>
+      <select id="expFmt" title="匯出成哪一種格式（擴充的格式要先在左下角齒輪「設定」的「格式」啟用）"></select>
       <button id="expPrev" type="button" title="上一週">‹</button>
       <input id="expFrom" type="date" title="起日（含）">
       <span>～</span>
@@ -567,7 +567,7 @@
         之後可以從左下角「變更資料夾…」換。</p>
       <p id="setupLost" hidden></p>
       <p>已經有紀錄（daybook 匯出的 <code>.md</code>）：按「匯入…」，先選放紀錄的資料夾、再選檔案。原檔不會被改。<br>
-        別的格式（例如舊的記事本）：先選資料夾，到左下角齒輪「設定」的「擴充」裝擴充，再用同一個選單的「匯入…」。</p>
+        別的格式（例如舊的記事本）：先選資料夾，到左下角齒輪「設定」的「格式」裝擴充，再用同一個選單的「匯入…」。</p>
       <button id="setupPick" type="button">選擇資料夾…</button>
       <button id="setupImport" type="button">匯入…</button>
     </div>
@@ -770,7 +770,7 @@
         <tr><th>截圖</th><td><code id="fShots"></code><button class="openBtn" type="button" data-open="shots">開啟位置</button>
           <p>「截圖」頁截的圖：編號的（<code>639.png</code>）和留下來的（<code>保留\</code>）。不在紀錄資料夾裡，備份不包；位置在「截圖」頁換。daybook 不會自己刪，按「清掉 N 天前的」才丟到資源回收筒。</p></td></tr>
         <tr><th>設定與快取</th><td><code id="fUserData"></code><button class="openBtn" type="button" data-open="userData">開啟位置</button>
-          <p><code>settings.json</code>（記紀錄資料夾、截圖資料夾在哪、啟用了哪些擴充、哪個外觀包）、<code>extensions\</code>（擴充，見左下角齒輪「設定」的「擴充」）、<code>extension-data\</code>（擴充自己存的東西）、<code>skins\</code>（外觀包，見「設定」的「外觀」）、<code>note-backup\</code>（記事本還沒存的內容，關掉再開還在）、文件檢視的 .html 裡程式存的資料、畫面設定（黑暗模式、縮放、縮起來、區塊大小、文字模式、日曆、搜尋紀錄），還有 Electron 自己的快取，第一次開大約 7MB。<b>安裝版解除安裝時會問要不要一起刪（丟到資源回收筒），預設不刪。</b></p></td></tr>
+          <p><code>settings.json</code>（記紀錄資料夾、截圖資料夾在哪、啟用了哪些擴充、哪個外觀包）、<code>extensions\</code>（格式的擴充，見左下角齒輪「設定」的「格式」）、<code>page-extensions\</code>（擴充頁的擴充，見「設定」的「擴充」）、<code>page-extension-data\</code>（擴充頁自己存的東西）、<code>skins\</code>（外觀包，見「設定」的「外觀」）、<code>note-backup\</code>（記事本還沒存的內容，關掉再開還在）、文件檢視的 .html 裡程式存的資料、畫面設定（黑暗模式、縮放、縮起來、區塊大小、文字模式、日曆、搜尋紀錄），還有 Electron 自己的快取，第一次開大約 7MB。<b>安裝版解除安裝時會問要不要一起刪（丟到資源回收筒），預設不刪。</b></p></td></tr>
         <tr><th>程式（可攜版）<span id="fPortableNow" class="now" hidden>你現在用的</span></th><td><code id="fPortable"></code><button class="openBtn" type="button" data-open="portableExe">開啟位置</button>
           <p>每次開都先解壓到 <code id="fUnpack"></code><button class="openBtn" type="button" data-open="unpack">開啟位置</button>，正常關掉會自動刪；當掉或被強制結束留下的，下次開 daybook 時會自動清掉。</p></td></tr>
         <tr><th>程式（安裝版）<span id="fInstalledNow" class="now" hidden>你現在用的</span></th><td><code id="fInstalled"></code><button class="openBtn" type="button" data-open="installed">開啟位置</button>
@@ -790,7 +790,7 @@
   </div>
 
   <!-- 格式（見 開發筆記 D055、D056；原本叫「匯入格式」，加了匯出改名，D078）：齒輪「設定」的「格式」（D092）。
-       內建的匯入、匯出格式、請 AI 寫一個新的格式（匯入或匯出，D079）。裝了哪些擴充在齒輪「設定」的「擴充…」（D220，原本是這頁的「管理擴充…」，D085）。
+       內建的匯入、匯出格式、裝了幾個擴充（清單、啟用／停用在「管理擴充…」另一張，D085）、請 AI 寫一個新的格式（匯入或匯出，D079）。
        Esc、點外面、✕ 都能關（跟說明一樣）。data-ai 是現在要 AI 寫哪一種，底下 data-kind 的字跟著換 -->
   <div id="fmt" data-ai="import" hidden>
     <div class="helpBox" role="dialog" aria-label="格式">
@@ -798,7 +798,8 @@
       <p class="filesLead">內建的匯入格式：<span id="fmtBuiltin"></span>；「匯入…」會自動認是哪一種。</p>
       <p class="filesLead">內建的匯出格式：<span id="fmtBuiltinOut"></span>；在「匯出…」選。</p>
       <h3>擴充</h3>
-      <p class="filesLead">其他格式可以裝擴充（別人寫的，或下面請 AI 寫的）；裝了哪些、啟用、停用在齒輪「設定」的「擴充…」。</p>
+      <p class="filesLead">其他格式可以裝擴充（別人寫的，或下面請 AI 寫的）。</p>
+      <p class="filesLead"><span id="extSum"></span><button id="extManage" class="openBtn" type="button">管理擴充…</button></p>
       <h3>請 AI 寫一個新的格式</h3>
       <p class="aiKind">要寫：<label><input type="radio" name="aiKind" value="import" checked> 匯入格式</label>
         <label><input type="radio" name="aiKind" value="export"> 匯出格式</label></p>
@@ -820,19 +821,35 @@
     </div>
   </div>
 
-  <!-- 擴充清單（見 開發筆記 D085）：齒輪「設定」的「擴充…」打開（D220，原本是「格式」頁的「管理擴充…」、蓋在格式頁上面）；Esc、點外面、✕ 都能關。
-       擴充多的時候用搜尋框篩（名稱、格式名稱、擴充頁名稱），只有清單那塊捲 -->
+  <!-- 擴充清單（見 開發筆記 D085）：「格式」頁的「管理擴充…」打開，蓋在格式頁上面；Esc、點外面、✕ 只關這張，回到格式頁。
+       擴充多的時候用搜尋框篩（名稱、格式名稱），只有清單那塊捲 -->
   <div id="extList" hidden>
     <div class="helpBox" role="dialog" aria-label="擴充">
-      <div class="helpHead"><h2>擴充</h2><button id="extListClose" type="button" title="關掉（Esc）">✕</button></div>
-      <p class="filesLead">擴充可以加匯入、匯出的格式，也可以在最左邊的頁籤列加一頁（擴充頁）。
-        一個擴充一個資料夾，放進 <code id="fExt"></code><button class="openBtn" type="button" data-open="extensions">開啟位置</button>，
+      <div class="helpHead"><h2>擴充</h2><button id="extListClose" type="button" title="關掉（Esc），回到「格式」">✕</button></div>
+      <p class="filesLead">一個擴充一個資料夾，放進 <code id="fExt"></code><button class="openBtn" type="button" data-open="extensions">開啟位置</button>，
         再打開這頁就會列在下面，按「啟用」才會用。<b>擴充是別人寫的程式，可以讀寫你電腦上所有你能碰的檔案，只啟用信得過的。</b></p>
-      <input id="extFind" class="listFind" type="search" placeholder="找擴充：名稱、格式名稱、擴充頁名稱（空白隔開，每個詞都要有）" spellcheck="false">
+      <input id="extFind" class="listFind" type="search" placeholder="找擴充：名稱、格式名稱（空白隔開，每個詞都要有）" spellcheck="false">
       <div class="listScroll">
         <p id="extNone" class="filesLead">還沒有裝擴充。</p>
         <p id="extNoHit" class="filesLead" hidden>沒有符合的擴充。</p>
         <table id="extTable" class="filesTable"></table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 擴充頁的擴充（見 開發筆記 D222）：齒輪「設定」的「擴充…」打開，自己一張；Esc、點外面、✕ 都能關。照格式擴充的清單（D085）：
+       搜尋框篩（名稱、擴充頁名稱），只有清單那塊捲。匯入、匯出格式的擴充不在這（「格式」頁的「管理擴充…」） -->
+  <div id="pageExtList" hidden>
+    <div class="helpBox" role="dialog" aria-label="擴充">
+      <div class="helpHead"><h2>擴充</h2><button id="pageExtListClose" type="button" title="關掉（Esc）">✕</button></div>
+      <p class="filesLead">擴充可以在最左邊的頁籤列加一頁自己的功能（擴充頁）。匯入、匯出格式的擴充在「格式」頁。
+        一個擴充一個資料夾，放進 <code id="fPageExt"></code><button class="openBtn" type="button" data-open="pageExtensions">開啟位置</button>，
+        再打開這頁就會列在下面，按「啟用」才會用。<b>擴充是別人寫的程式，可以讀寫你電腦上所有你能碰的檔案、連上網路，只啟用信得過的。</b></p>
+      <input id="pageExtFind" class="listFind" type="search" placeholder="找擴充：名稱、擴充頁名稱（空白隔開，每個詞都要有）" spellcheck="false">
+      <div class="listScroll">
+        <p id="pageExtNone" class="filesLead">還沒有裝擴充頁。</p>
+        <p id="pageExtNoHit" class="filesLead" hidden>沒有符合的擴充。</p>
+        <table id="pageExtTable" class="filesTable"></table>
       </div>
     </div>
   </div>

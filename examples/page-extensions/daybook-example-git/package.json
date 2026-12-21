@@ -3,7 +3,7 @@
   "displayName": "範例：Git 分支圖",
   "version": "1.0.0",
   "main": "index.js",
-  "engines": { "daybook": "^1.103.0", "daybookPage": 1 },
+  "engines": { "daybook": "^1.104.0", "daybookPage": 1 },
   "contributes": {
     "pages": [
       { "id": "graph", "label": "Git 分支圖", "page": "page.html", "icon": "icon.svg" }

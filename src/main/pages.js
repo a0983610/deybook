@@ -5,11 +5,116 @@
    - 畫面叫指令 → 這裡 → 後台；後台主動送的（ctx.post）→ 這裡 → 畫面（page:event）
    - 後台當掉：等著的都回錯、畫面收到 exit；下一次叫再開一個新的
    擴充頁的畫面（extpage: 網址、塞進網頁的監聽、頁籤列要的清單、選資料夾、重新載入）也在這（D221）
+   擴充頁的擴充放自己的資料夾、自己一張清單（齒輪「設定」的「擴充…」），跟格式擴充（extensions.js、「格式」頁）分開（D222）
    ============================================================ */
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { L } = require('../shared/i18n.js');
+const { L, joinList } = require('../shared/i18n.js');
+const { compatible, VERSION_RE, RANGE_RE } = require('./extensions.js');   // 版本號、engines.daybook 的規矩跟格式擴充一樣（D039）
+
+/* ---------- 讀擴充頁的擴充（D222）：page-extensions\<資料夾>\ 一個擴充一個，只讀 package.json、不跑程式（同格式擴充的 scan，D055）----------
+   package.json：name、version、engines.daybook、engines.daybookPage（擴充頁介面的版本，D219）、main、contributes.pages（D219、D221）。
+   一個擴充只能是其中一種：寫了匯入、匯出格式算壞掉（格式擴充放 extensions\，「格式」頁管） */
+/* name、頁的 id 拿來組頁籤列的 id、extpage: 網址的 host，直接寫進 CSS 選擇器（D218、D221），只給英文小寫、數字、- */
+const PAGE_ID_RE = /^[a-z0-9-]+$/;
+const PAGE_API = [1];   // 這版 daybook 認得的擴充頁介面版本（engines.daybookPage）；介面改到舊的擴充不能用才加新的號（D217）
+/* 畫面、圖示寫的路徑（D221）：擴充資料夾裡的相對路徑（\ 也收），整理成 / 隔開；不在資料夾裡（..、絕對路徑）、
+   放在 daybook 留著的 _daybook/ 底下（page.js 在那，見下面的 serve）、副檔名不對都回 null */
+function pageFile(p, ext = /./) {
+  if (typeof p !== 'string' || !p.trim() || path.isAbsolute(p) || /^[\\/]/.test(p)) return null;
+  const parts = p.split(/[\\/]+/).filter(s => s && s !== '.');
+  if (!parts.length || parts.includes('..') || parts[0].toLowerCase() === '_daybook' || !ext.test(parts[parts.length - 1])) return null;
+  return parts.join('/');
+}
+
+/* package.json 的欄位對不對（不碰檔案）。缺東西就丟錯，寫缺什麼 */
+function checkManifest(pkg) {
+  const str = v => typeof v === 'string' && v.trim() !== '';
+  if (!pkg || !str(pkg.name)) throw new Error(L('package.json 少了 name'));
+  if (!PAGE_ID_RE.test(pkg.name)) throw new Error(L('package.json 的 name 只能用英文小寫、數字、-'));
+  if (!VERSION_RE.test(pkg.version)) throw new Error(L('package.json 的 version 要寫成 x.y.z'));
+  const range = pkg.engines && pkg.engines.daybook;
+  if (!RANGE_RE.test(range)) throw new Error(L('package.json 的 engines.daybook 要寫成 ^版本號，例如 ^1.10.0'));
+  // 認不認得在 scan 看（不認得是「版本不合」，不是壞掉）
+  const pageApi = pkg.engines.daybookPage;
+  if (!Number.isInteger(pageApi) || pageApi < 1) throw new Error(L('package.json 要寫 engines.daybookPage（擴充頁介面的版本，整數，例如 1）'));
+  const c = pkg.contributes || {};
+  if (c.importFormats != null || c.exportFormats != null) {
+    throw new Error(L('擴充頁的擴充不能有 importFormats、exportFormats：匯入、匯出格式的擴充放 extensions 資料夾，在「格式」頁管理'));
+  }
+  const pages = c.pages;
+  if (!Array.isArray(pages) || !pages.length) throw new Error(L('package.json 的 contributes 沒有 pages（擴充頁）'));
+  if (!pages.every(p => p && typeof p.id === 'string' && PAGE_ID_RE.test(p.id) && str(p.label))) {
+    throw new Error(L('contributes.pages 每一頁都要有 id（英文小寫、數字、-）、label'));
+  }
+  if (new Set(pages.map(p => p.id)).size !== pages.length) throw new Error(L('contributes.pages 的 id 重複'));
+  // 畫面（page，.html）、圖示（icon，.svg，可省）：擴充資料夾裡的相對路徑（D221）
+  if (!pages.every(p => pageFile(p.page, /\.html?$/i) && (p.icon == null || pageFile(p.icon, /\.svg$/i)))) {
+    throw new Error(L('contributes.pages 每一頁都要有 page（擴充資料夾裡的 .html，相對路徑）；icon 可省，寫了要是擴充資料夾裡的 .svg'));
+  }
+  return {
+    name: pkg.name,
+    displayName: str(pkg.displayName) ? pkg.displayName : pkg.name,
+    version: pkg.version,
+    range,
+    pages: pages.map(({ id, label, page, icon }) => ({ id, label, page: pageFile(page), icon: icon == null ? null : pageFile(icon) })),
+    pageApi,
+    main: str(pkg.main) ? pkg.main : 'index.js',   // 沒寫跟 Node 一樣找 index.js
+  };
+}
+
+/* 讀一個擴充的 package.json，程式檔、畫面、圖示寫了就要在；缺東西就丟錯，寫缺什麼 */
+function readManifest(dir) {
+  let pkg;
+  try {
+    pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8').replace(/^﻿/, ''));   // 記事本存的會帶 BOM
+  } catch (e) {
+    throw new Error(e.code === 'ENOENT' ? L('沒有 package.json') : L('package.json 不是正確的 JSON'));
+  }
+  const m = checkManifest(pkg);
+  const file = path.resolve(dir, m.main);
+  if (!fs.existsSync(file)) throw new Error(L('找不到程式檔 {file}', { file: m.main }));
+  for (const p of m.pages) {
+    for (const f of [p.page, p.icon]) if (f && !fs.existsSync(path.join(dir, f))) throw new Error(L('找不到擴充頁的檔 {file}', { file: f }));
+  }
+  return { name: m.name, displayName: m.displayName, version: m.version, range: m.range, pages: m.pages, pageApi: m.pageApi, file, dir };
+}
+
+/* 資料夾裡的每個擴充，照資料夾名稱排：{ folder, name, displayName, version, range, pages, pageApi, file, dir, state, reason }
+   state：enabled 已啟用｜disabled 未啟用（沒啟用過，或改版了要再啟用一次）｜incompatible 版本不合（daybook 的、擴充頁介面的）｜broken 壞掉（reason 寫原因）
+   enabled：使用者啟用過的 { 名稱: 版本 }（同格式擴充的 scan） */
+function scan(dir, appVersion, enabled) {
+  if (!fs.existsSync(dir)) return [];
+  const folders = fs.readdirSync(dir, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name).sort();
+  const list = [];
+  for (const folder of folders) {
+    const x = { folder, name: folder, displayName: folder, version: '', range: '', pages: [], pageApi: null, file: null, dir: null, state: 'broken', reason: '' };
+    list.push(x);
+    try {
+      Object.assign(x, readManifest(path.join(dir, folder)));
+    } catch (e) {
+      x.reason = e.message;
+      continue;
+    }
+    const dup = list.find(o => o !== x && o.state !== 'broken' && o.name === x.name);
+    if (dup) {
+      x.reason = L('name 跟資料夾「{folder}」的擴充重複', { folder: dup.folder });
+    } else if (!compatible(x.range, appVersion)) {
+      x.state = 'incompatible';
+      x.reason = L('要 daybook {range}，現在是 {version}', { range: x.range, version: appVersion });
+    } else if (!PAGE_API.includes(x.pageApi)) {
+      x.state = 'incompatible';
+      x.reason = L('要擴充頁介面 {want}，這版 daybook 認得的是 {have}', { want: x.pageApi, have: joinList(PAGE_API.map(String)) });
+    } else if (enabled[x.name] === x.version) {
+      x.state = 'enabled';
+    } else {
+      x.state = 'disabled';
+      if (enabled[x.name]) x.reason = L('改版了（啟用的是 {version}），要再啟用一次', { version: enabled[x.name] });
+    }
+  }
+  return list;
+}
 
 /* 開一個擴充的後台。fork(ext) 回傳 utilityProcess 那種子程序：postMessage、on('message')、on('exit')、kill。
    ext：scan 出來的那一個（name、displayName、file）；dataDir：給它存東西的資料夾。回傳：
@@ -129,11 +234,47 @@ const PAGE_HOOKS = `if (!window.__daybookHooks) {
 } 1`;
 
 /* 畫面叫的 handler（main.js 啟動時叫一次）。name 是擴充的 name；Electron 在這裡才 require：parser 測試直接 require 這支，不帶 Electron。
-   給的是 main.js 的：pages（createPages 的）、find(name)（已啟用、有擴充頁的那個擴充）、enabled()（全部已啟用、有擴充頁的）、win、pickDir(title)（選資料夾的視窗）。
+   給的是 main.js 的：pages（createPages 的）、find(name)（已啟用的那個擴充）、enabled()（全部已啟用的）、win、pickDir(title)（選資料夾的視窗）；
+   齒輪「擴充…」的清單（D222）用的：dir()（擴充頁的擴充資料夾）、enabledMap()／setEnabledMap(map)（設定檔記的啟用了哪些）、scan()（讀資料夾）、sys。
    回 serve（extpage: 網址）、PAGE_HOOKS（開視窗時掛） */
-function setupIpc({ pages, find, enabled, win, pickDir }) {
+function setupIpc({ pages, find, enabled, win, pickDir, dir, enabledMap, setEnabledMap, scan: scanAll, sys }) {
   const { ipcMain } = require('electron');
   const { mimeOf } = require('./md-view.js');
+  /* 齒輪「擴充…」的清單（D222，照格式擴充的「管理擴充…」：D055、D081、D085）：資料夾和裡面的每個擴充（每次重讀，不用重開） */
+  const extList = () => ({
+    dir: dir(),
+    exts: scanAll().map(({ folder, name, displayName, version, pages: ps, state, reason }) => ({ folder, name, displayName, version, pages: ps.map(({ id, label }) => ({ id, label })), state, reason })),
+  });
+  ipcMain.handle('pageExt:list', () => extList());
+  /* 啟用／停用：只能啟用現在讀得到、未啟用的；記下名稱＋版本，改版要再啟用一次。
+     後台（D219）兩種都先關掉：停用就不該再跑；重新啟用（改版了）是新的程式檔，下次用到再開 */
+  ipcMain.handle('pageExt:enable', (_, name, on) => {
+    const map = { ...enabledMap() };
+    if (on) {
+      const x = scanAll().find(e => e.name === name);
+      if (!x || x.state !== 'disabled') throw new Error(L('這個擴充現在不能啟用，關掉「擴充」再打開看看'));
+      map[name] = x.version;
+    } else {
+      delete map[name];
+    }
+    pages.stop(name);
+    setEnabledMap(map);
+    return extList();
+  });
+  /* 刪除（同格式擴充，D081）：整個資料夾丟到資源回收筒。壞掉的也能刪；用資料夾名稱找（name 重複的壞掉那個跟好的同名）。
+     刪的是記著啟用的、而且沒有同名的留著，就一起停用：不然之後放進同名的會自己變成已啟用 */
+  ipcMain.handle('pageExt:delete', async (_, folder) => {
+    const x = scanAll().find(e => e.folder === folder);
+    if (!x) throw new Error(L('找不到這個擴充，關掉「擴充」再打開看看'));
+    if (x.state !== 'broken') pages.stop(x.name);   // 後台先關（D219）：程式檔要丟掉了。壞掉的 name 可能跟好的同名，不關到別人的
+    await sys.trash(path.join(dir(), x.folder));
+    const map = { ...enabledMap() };
+    if (map[x.name] && !scanAll().some(e => e.name === x.name)) {
+      delete map[x.name];
+      setEnabledMap(map);
+    }
+    return extList();
+  });
   ipcMain.handle('page:start', (_, name) => pages.start(String(name)));
   ipcMain.handle('page:call', (_, name, command, args) => pages.call(String(name), String(command), args));
   // 頁籤列的擴充頁（D221）：已啟用的擴充提供的每一頁；圖示讀成 data: 網址（畫面拿來當遮罩，照頁籤列的顏色畫）
@@ -168,4 +309,4 @@ function setupIpc({ pages, find, enabled, win, pickDir }) {
   return { serve, PAGE_HOOKS };
 }
 
-module.exports = { createPages, setupIpc };
+module.exports = { scan, createPages, setupIpc, PAGE_API };

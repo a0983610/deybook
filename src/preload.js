@@ -111,10 +111,10 @@ contextBridge.exposeInMainWorld('daybook', {
   importFile: () => ipcRenderer.invoke('import:file'),
   // 說明頁的「檔案放在哪」（見 開發筆記 D048、D049）：daybook 在這台電腦會放東西的地方
   filesInfo: () => ipcRenderer.invoke('files:info'),
-  // 用檔案總管打開其中一格（見 開發筆記 D051）：只給是哪一格（data、shots、userData、extensions、skins、portableExe、unpack、installed、updater、nsu），路徑由主程序算
+  // 用檔案總管打開其中一格（見 開發筆記 D051）：只給是哪一格（data、shots、userData、extensions、pageExtensions（D222）、skins、portableExe、unpack、installed、updater、nsu），路徑由主程序算
   openLocation: key => ipcRenderer.invoke('files:open', key),
   // 「格式」頁（見 開發筆記 D055、D056、D078）：{ dir, builtin: [{ label, hint }], builtinExport: [{ label, hint, extension }],
-  //   exts: [{ folder, name, displayName, version, formats, exportFormats, pages（擴充頁 [{ id, label }]，D219）, state, reason }] }
+  //   exts: [{ folder, name, displayName, version, formats, exportFormats, state, reason }] }
   extList: () => ipcRenderer.invoke('ext:list'),
   enableExt: (name, on) => ipcRenderer.invoke('ext:enable', name, on),   // 啟用／停用，回傳新的清單
   deleteExt: folder => ipcRenderer.invoke('ext:delete', folder),   // 整個資料夾丟資源回收筒，回傳新的清單（見 開發筆記 D081）
@@ -128,6 +128,11 @@ contextBridge.exposeInMainWorld('daybook', {
   extPages: () => ipcRenderer.invoke('page:list'),
   pageRestart: name => ipcRenderer.invoke('page:restart', name),
   pagePickFolder: (name, title) => ipcRenderer.invoke('page:pickFolder', name, title),
+  // 擴充頁的擴充（齒輪「設定」的「擴充…」，D222）：{ dir, exts: [{ folder, name, displayName, version, pages: [{ id, label }], state, reason }] }；
+  // 啟用／停用、刪除（整個資料夾丟資源回收筒）回傳新的清單
+  pageExtList: () => ipcRenderer.invoke('pageExt:list'),
+  enablePageExt: (name, on) => ipcRenderer.invoke('pageExt:enable', name, on),
+  deletePageExt: folder => ipcRenderer.invoke('pageExt:delete', folder),
   // 請 AI 寫擴充（見 開發筆記 D056、D079）：kind 是 'import'｜'export'；site 是 'gemini'｜'chatgpt'；
   // aiTry 回 { kind, stage, errors } 或預覽（帶 token），選檔取消回 null
   aiPrompt: kind => ipcRenderer.invoke('ai:prompt', kind),

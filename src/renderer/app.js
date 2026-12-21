@@ -4762,8 +4762,8 @@ $('info').addEventListener('click', e => {
   if (b) act(() => api.openLocation(b.dataset.open));
 });
 
-/* ---------- 格式頁（見 開發筆記 D055、D056、D078）：齒輪「設定」的「格式」（D092）。內建的匯入、匯出格式，請 AI 寫一個新的格式。
-   擴充資料夾裡的每個擴充列在另一張（D085），齒輪「設定」的「擴充…」打開（D220），可以搜尋。
+/* ---------- 格式頁（見 開發筆記 D055、D056、D078）：齒輪「設定」的「格式」（D092）。內建的匯入、匯出格式，裝了幾個擴充，請 AI 寫一個新的格式。
+   擴充資料夾裡的每個擴充列在另一張（「管理擴充…」，D085），蓋在格式頁上面，可以搜尋。
    擴充的名稱、格式是別人的 package.json 寫的，一律放 textContent。
    未啟用的按「啟用」先展開提醒，再按「確定啟用」才真的啟用 ---------- */
 const aiKind = () => ($('fmt').dataset.ai === 'export' ? 'export' : 'import');   // 要 AI 寫匯入還是匯出（D079）
@@ -4776,13 +4776,8 @@ async function showFmt() {
 const EXT_STATE = { enabled: L('已啟用'), disabled: L('未啟用'), incompatible: L('版本不合'), broken: L('壞掉了') };
 const outText = f => L('{label}（.{ext}，{hint}）', { label: f.label, ext: f.extension, hint: f.hint });   // 匯出格式：多寫副檔名
 const fmtText = f => L('{label}（{hint}）', { label: f.label, hint: f.hint });
-/* 啟用前的提醒：擴充的程式什麼時候會跑，照它提供匯入、匯出哪幾種（整句一個，換語言才翻得順，D131）。
-   有擴充頁的（D219）：後台點開頁籤就開始跑、一直跑到關掉 daybook，另外講 */
-const extWarn = x => (x.pages.length
-  ? (x.formats.length || x.exportFormats.length
-    ? L('「{name}」的程式會在你點開它的頁籤時開始執行、一直跑到關掉 daybook，匯入、匯出時也會執行；可以讀寫你電腦上所有你能碰的檔案、連上網路（跟 VS Code 的擴充一樣，沒有隔離）。確定是信得過的人給的再啟用。', { name: x.displayName })
-    : L('「{name}」的程式會在你點開它的頁籤時開始執行、一直跑到關掉 daybook；可以讀寫你電腦上所有你能碰的檔案、連上網路（跟 VS Code 的擴充一樣，沒有隔離）。確定是信得過的人給的再啟用。', { name: x.displayName }))
-  : x.formats.length && x.exportFormats.length
+/* 啟用前的提醒：擴充的程式什麼時候會跑，照它提供匯入、匯出哪幾種（整句一個，換語言才翻得順，D131） */
+const extWarn = x => (x.formats.length && x.exportFormats.length
   ? L('「{name}」的程式會在你按「匯入…」或匯出時執行，可以讀寫你電腦上所有你能碰的檔案（跟 VS Code 的擴充一樣，沒有隔離）。確定是信得過的人給的再啟用。', { name: x.displayName })
   : x.formats.length
     ? L('「{name}」的程式會在你按「匯入…」時執行，可以讀寫你電腦上所有你能碰的檔案（跟 VS Code 的擴充一樣，沒有隔離）。確定是信得過的人給的再啟用。', { name: x.displayName })
@@ -4794,14 +4789,13 @@ function renderExts(r) {
     const { tr, td } = packRow({
       ext: x.name,
       folder: x.folder,   // 刪除用資料夾名稱找（壞掉的、name 重複的也刪得到，同外觀包，見 開發筆記 D073、D081）
-      find: [x.displayName, x.name, x.folder, ...x.formats.map(f => f.label), ...x.exportFormats.map(f => f.label), ...x.pages.map(p => p.label)].join('\n').toLowerCase(),
+      find: [x.displayName, x.name, x.folder, ...x.formats.map(f => f.label), ...x.exportFormats.map(f => f.label)].join('\n').toLowerCase(),
     }, x.displayName, x.version, x.state, x.reason ? L('{state}：{reason}', { state: EXT_STATE[x.state], reason: x.reason }) : EXT_STATE[x.state]);
     if (x.state === 'enabled') td.append(packBtn(L('停用'), 'off'));
     if (x.state === 'disabled') td.append(packBtn(L('啟用'), 'ask'));
     td.append(packBtn(L('刪除'), 'delAsk'));
     if (x.formats.length) td.append(el('p', null, L('匯入：{list}', { list: joinList(x.formats.map(fmtText)) })));
     if (x.exportFormats.length) td.append(el('p', null, L('匯出：{list}', { list: joinList(x.exportFormats.map(outText)) })));
-    if (x.pages.length) td.append(el('p', null, L('擴充頁：{list}', { list: joinList(x.pages.map(p => p.label)) })));   // D219
     // 啟用、刪除都先問一次：按了展開底下那塊，再按「確定…」才做（D055、D081）
     if (x.state === 'disabled') packConfirm(td, extWarn(x), [L('確定啟用'), 'on'], 'cancel', 'on');
     packConfirm(td, L('把「{name}」的資料夾（{folder}）丟到資源回收筒？要救回來，到資源回收筒還原就好。', { name: x.displayName, folder: x.folder }), [L('確定刪除'), 'del'], 'delCancel', 'del');
@@ -4809,6 +4803,8 @@ function renderExts(r) {
   }));
   $('extNone').hidden = r.exts.length > 0;
   filterList($('extTable'), $('extFind'), $('extNoHit'));
+  // 格式頁上的摘要（D085）
+  $('extSum').textContent = r.exts.length ? L('已裝 {n} 個、啟用 {on} 個', { n: r.exts.length, on: r.exts.filter(x => x.state === 'enabled').length }) : L('還沒有裝');
 }
 /* 按了一列裡的鈕。展開／收起「確定啟用」「確定刪除」那塊（packAsk）：一次只開一塊，開著的那塊的按鈕先藏起來 */
 function extAction(b) {
@@ -4816,9 +4812,9 @@ function extAction(b) {
   if (packAsk(b, [{ kind: 'on', ask: 'ask', cancel: 'cancel' }, { kind: 'del', ask: 'delAsk', cancel: 'delCancel' }])) return;
   if (b.dataset.act === 'del') {
     const name = tr.querySelector('th').firstChild.textContent;
-    return act(async () => { renderExts(await api.deleteExt(tr.dataset.folder)); toast(L('已丟到資源回收筒：{name}', { name })); await refreshExtPages(); });
+    return act(async () => { renderExts(await api.deleteExt(tr.dataset.folder)); toast(L('已丟到資源回收筒：{name}', { name })); });
   }
-  act(async () => { renderExts(await api.enableExt(tr.dataset.ext, b.dataset.act === 'on')); await refreshExtPages(); });   // 擴充頁的頁籤跟著加、拿掉（D221）
+  act(async () => renderExts(await api.enableExt(tr.dataset.ext, b.dataset.act === 'on')));
 }
 
 /* 請 AI 寫一個新的格式（見 開發筆記 D056）：貼回來的先由主程序檢查（不執行），過了才試跑（匯入選檔來拆；匯出拿資料夾裡的紀錄匯出，D079）；
@@ -4938,10 +4934,46 @@ $('fmtClose').addEventListener('click', closeFmt);
 $('fmt').addEventListener('click', e => {
   if (e.target === $('fmt')) closeFmt();   // 點外面關掉
 });
-// 擴充的清單另開一張（D085；共用的在 packs.js，D185）：齒輪「設定」的「擴充…」打開（D220，原本是格式頁的「管理擴充…」）
+// 擴充的清單另開一張（D085；共用的在 packs.js，D185）：點外面只關這張，回到格式頁
 const { close: closeExtList } = packList({
-  page: 'extList', table: 'extTable', find: 'extFind', noHit: 'extNoHit', dir: 'fExt', manage: 'extBtn', closeBtn: 'extListClose',
+  page: 'extList', table: 'extTable', find: 'extFind', noHit: 'extNoHit', dir: 'fExt', manage: 'extManage', closeBtn: 'extListClose',
   load: () => api.extList(), render: renderExts, action: extAction,
+});
+
+/* ---------- 擴充頁的擴充（見 開發筆記 D222）：齒輪「設定」的「擴充…」，自己一張清單（照格式擴充的「管理擴充…」，D085）----------
+   放在自己的資料夾（page-extensions\），跟格式擴充分開；一列一個擴充、寫它有哪幾頁。啟用、停用、刪除之後頁籤列跟著加減（D221）。
+   名稱是別人的 package.json 寫的，一律放 textContent */
+const pageExtWarn = x => L('「{name}」的程式會在你點開它的頁籤時開始執行、一直跑到關掉 daybook；可以讀寫你電腦上所有你能碰的檔案、連上網路（跟 VS Code 的擴充一樣，沒有隔離）。確定是信得過的人給的再啟用。', { name: x.displayName });
+function renderPageExts(r) {
+  $('pageExtTable').replaceChildren(...r.exts.map(x => {   // 一列的樣子共用（packs.js，D185）
+    const { tr, td } = packRow({
+      ext: x.name,
+      folder: x.folder,   // 刪除用資料夾名稱找（同格式擴充，D081）
+      find: [x.displayName, x.name, x.folder, ...x.pages.map(p => p.label)].join('\n').toLowerCase(),
+    }, x.displayName, x.version, x.state, x.reason ? L('{state}：{reason}', { state: EXT_STATE[x.state], reason: x.reason }) : EXT_STATE[x.state]);
+    if (x.state === 'enabled') td.append(packBtn(L('停用'), 'off'));
+    if (x.state === 'disabled') td.append(packBtn(L('啟用'), 'ask'));
+    td.append(packBtn(L('刪除'), 'delAsk'));
+    if (x.pages.length) td.append(el('p', null, L('擴充頁：{list}', { list: joinList(x.pages.map(p => p.label)) })));
+    if (x.state === 'disabled') packConfirm(td, pageExtWarn(x), [L('確定啟用'), 'on'], 'cancel', 'on');
+    packConfirm(td, L('把「{name}」的資料夾（{folder}）丟到資源回收筒？要救回來，到資源回收筒還原就好。', { name: x.displayName, folder: x.folder }), [L('確定刪除'), 'del'], 'delCancel', 'del');
+    return tr;
+  }));
+  $('pageExtNone').hidden = r.exts.length > 0;
+  filterList($('pageExtTable'), $('pageExtFind'), $('pageExtNoHit'));
+}
+function pageExtAction(b) {
+  const tr = b.closest('tr');
+  if (packAsk(b, [{ kind: 'on', ask: 'ask', cancel: 'cancel' }, { kind: 'del', ask: 'delAsk', cancel: 'delCancel' }])) return;
+  if (b.dataset.act === 'del') {
+    const name = tr.querySelector('th').firstChild.textContent;
+    return act(async () => { renderPageExts(await api.deletePageExt(tr.dataset.folder)); toast(L('已丟到資源回收筒：{name}', { name })); await refreshExtPages(); });
+  }
+  act(async () => { renderPageExts(await api.enablePageExt(tr.dataset.ext, b.dataset.act === 'on')); await refreshExtPages(); });   // 頁籤跟著加、拿掉（D221）
+}
+const { close: closePageExtList } = packList({
+  page: 'pageExtList', table: 'pageExtTable', find: 'pageExtFind', noHit: 'pageExtNoHit', dir: 'fPageExt', manage: 'extBtn', closeBtn: 'pageExtListClose',
+  load: () => api.pageExtList(), render: renderPageExts, action: pageExtAction,
 });
 
 /* ---------- 擴充頁（見 開發筆記 D221）：已啟用的擴充提供的頁，頁籤列上一頁一顆（排在內建的後面）；點了中間換成它的畫面 ----------
@@ -5649,8 +5681,8 @@ escLayers([
   launchMenu,   // 常用：游標回那一張（D134）
   extTabMenu,   // 擴充頁的頁籤：游標回那顆（D221）
   sortMenu,   // 清單的排序：游標回排序鈕（D132）
-  [['skinList'], closeSkinList],   // 外觀包的清單蓋在外觀頁上面：先只關它，回到底下那頁（D085）
-  [['help', 'info', 'fmt', 'extList', 'skin', 'lang', 'hotkey'], () => { toggleHelp(false); closeInfo(); closeFmt(); closeExtList(); closeSkin(); closeLang(); closeHotkey(); }],   // 擴充的清單自己一張（D220）
+  [['extList', 'skinList'], () => { closeExtList(); closeSkinList(); }],   // 擴充、外觀包的清單蓋在格式頁、外觀頁上面：先只關它，回到底下那頁（D085）
+  [['help', 'info', 'fmt', 'pageExtList', 'skin', 'lang', 'hotkey'], () => { toggleHelp(false); closeInfo(); closeFmt(); closePageExtList(); closeSkin(); closeLang(); closeHotkey(); }],   // 擴充頁的擴充清單自己一張（D222）
   flagSelLayer,   // 標記清單的多選：上面都沒開著才取消選取（D197）
 ]);
 

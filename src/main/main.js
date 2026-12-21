@@ -116,9 +116,15 @@ const forkExtHost = () => utilityProcess.fork(path.join(__dirname, 'ext-host.js'
   serviceName: 'daybook 擴充',   // 不翻：程序的內部名稱
   env: { ...process.env, DAYBOOK_LANG_DIR: langDir(), DAYBOOK_LANG_ID: langId() || '' },
 });
-/* 擴充頁的後台（見 開發筆記 D217、D219）：一個擴充一個 utilityProcess（page-host.js），第一次要用才開，一直跑到 daybook 關掉、停用。
-   給它存東西的資料夾在使用者資料底下的 extension-data\<名稱>（正式是 %APPDATA%\daybook\extension-data）；送給畫面的走 page:event */
-const pageExts = () => scanExts().filter(x => x.state === 'enabled' && x.pages.length);   // 已啟用、有擴充頁的
+/* 擴充頁的擴充（見 開發筆記 D222）：跟格式擴充分開，放在使用者資料底下的 page-extensions\（正式是 %APPDATA%\daybook\page-extensions），
+   齒輪「設定」的「擴充…」管理；啟用了哪些 { 名稱: 版本 } 記在設定檔的 pageExtensions（有 --data-dir 時同上只記在記憶體）。
+   後台（D217、D219）：一個擴充一個 utilityProcess（page-host.js），第一次要用才開，一直跑到 daybook 關掉、停用。
+   給它存東西的資料夾在使用者資料底下的 page-extension-data\<名稱>；送給畫面的走 page:event */
+const pageExtDir = () => path.join(app.getPath('userData'), 'page-extensions');
+const pageExtEnabled = () => settings.get('pageExtensions') || {};
+const setPageExtEnabled = map => settings.set('pageExtensions', map);
+const scanPageExts = () => pages.scan(pageExtDir(), app.getVersion(), pageExtEnabled());
+const pageExts = () => scanPageExts().filter(x => x.state === 'enabled');
 const findPageExt = name => pageExts().find(x => x.name === name) || null;
 const pageHosts = pages.createPages({
   find: findPageExt,
@@ -126,7 +132,7 @@ const pageHosts = pages.createPages({
     serviceName: `daybook 擴充頁 ${ext.name}`,   // 不翻：程序的內部名稱
     env: { ...process.env, DAYBOOK_LANG_DIR: langDir(), DAYBOOK_LANG_ID: langId() || '' },
   }),
-  dataRoot: () => path.join(app.getPath('userData'), 'extension-data'),
+  dataRoot: () => path.join(app.getPath('userData'), 'page-extension-data'),
   send: payload => { if (win && !win.isDestroyed()) win.webContents.send('page:event', payload); },
 });
 
@@ -529,7 +535,7 @@ async function importFile() {
     plan = await imp.planImport(text, has, host, pickFormatOf);
   } catch (e) {
     const off = list.filter(x => x.state === 'disabled').length;
-    if (e.unknownFormat && off) e.message += L('（有 {n} 個擴充還沒啟用：左下角齒輪「設定」的「擴充」）', { n: off });
+    if (e.unknownFormat && off) e.message += L('（有 {n} 個擴充還沒啟用：左下角齒輪「設定」的「格式」）', { n: off });
     throw e;
   } finally {
     if (host) host.kill();
@@ -608,6 +614,7 @@ function filesInfo() {
     shots: at(shotDir()),   // 截圖資料夾（見 開發筆記 D129）
     userData: at(app.getPath('userData')),
     extensions: at(extDir()),   // 格式擴充（匯入、匯出）放這裡（見 開發筆記 D055、D078）
+    pageExtensions: at(pageExtDir()),   // 擴充頁的擴充放這裡（見 開發筆記 D222）
     skins: at(skinDir()),   // 外觀包放這裡（見 開發筆記 D062）
     locales: at(langDir()),   // 語言檔放這裡（見 開發筆記 D131）
     portableExe: mode === 'portable' ? at(portableExe) : null,
@@ -630,11 +637,12 @@ ipcMain.handle('files:info', () => filesInfo());
    截圖資料夾（截圖頁的「開啟資料夾」，D129）也是 */
 ipcMain.handle('files:open', async (_, key) => {
   if (key === 'extensions') fs.mkdirSync(extDir(), { recursive: true });
+  if (key === 'pageExtensions') fs.mkdirSync(pageExtDir(), { recursive: true });   // 擴充頁的擴充資料夾（齒輪「擴充…」，D222）也是
   if (key === 'skins') fs.mkdirSync(skinDir(), { recursive: true });
   if (key === 'shots') fs.mkdirSync(shotDir(), { recursive: true });
   if (key === 'locales') fs.mkdirSync(langDir(), { recursive: true });   // 語言檔資料夾（「語言」頁，D131）也是
   const f = filesInfo();
-  const p = { data: f.data, shots: f.shots, userData: f.userData, extensions: f.extensions, skins: f.skins, locales: f.locales, portableExe: f.portableExe, unpack: f.unpack || { path: f.tempDir, exists: fs.existsSync(f.tempDir) },
+  const p = { data: f.data, shots: f.shots, userData: f.userData, extensions: f.extensions, pageExtensions: f.pageExtensions, skins: f.skins, locales: f.locales, portableExe: f.portableExe, unpack: f.unpack || { path: f.tempDir, exists: fs.existsSync(f.tempDir) },
     installed: f.installed, updater: f.updater, nsu: f.nsu }[key];
   if (!p || !p.exists) throw new Error(L('這個位置目前沒有'));
   if (fs.statSync(p.path).isDirectory()) {
@@ -645,11 +653,12 @@ ipcMain.handle('files:open', async (_, key) => {
   }
 });
 /* 「格式」頁（D055、D056、D078、D081）的 handler 在 extensions.js（D190）；extList 是擴充清單，「請 AI 寫」裝好之後也回它 */
-const { extList } = exts.setupIpc({ extDir, extEnabled, setExtEnabled, scanExts, sys, stopPage: name => pageHosts.stop(name) });
-/* 擴充頁（D219、D221）：畫面叫的 page:*、extpage: 網址、塞進網頁的監聽在 pages.js。daybook 關掉時 Electron 自己會關掉 utilityProcess，不另外關（D219 實測）。
-   選資料夾：測試帶 --pick-page-dir 時不跳視窗、直接用它 */
+const { extList } = exts.setupIpc({ extDir, extEnabled, setExtEnabled, scanExts, sys });
+/* 擴充頁（D219、D221、D222）：畫面叫的 page:*、齒輪「擴充…」的清單（pageExt:*）、extpage: 網址、塞進網頁的監聽在 pages.js。
+   daybook 關掉時 Electron 自己會關掉 utilityProcess，不另外關（D219 實測）。選資料夾：測試帶 --pick-page-dir 時不跳視窗、直接用它 */
 const pageIpc = pages.setupIpc({
   pages: pageHosts, find: findPageExt, enabled: pageExts, win: () => win,
+  dir: pageExtDir, enabledMap: pageExtEnabled, setEnabledMap: setPageExtEnabled, scan: scanPageExts, sys,
   pickDir: async (parent, title) => {
     if (argPickPageDir) return argPickPageDir;
     const r = await dialog.showOpenDialog(parent, { title, properties: ['openDirectory'] });

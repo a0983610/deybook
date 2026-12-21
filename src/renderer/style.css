@@ -1075,7 +1075,7 @@ kbd {
 
 /* 全部快捷鍵（F1）；說明（見 開發筆記 D048）、匯入格式（D056）、外觀（D062）、擴充和外觀包的清單（D085）用同一個外框。
    清單那兩張寫在格式、外觀後面，同一層也蓋在它們上面。標題列不蓋（D100）：右上角的 ✕ 才不會跑到視窗的關閉鈕底下 */
-#help, #info, #fmt, #skin, #lang, #hotkey, #extList, #skinList {
+#help, #info, #fmt, #skin, #lang, #hotkey, #extList, #pageExtList, #skinList {
   position: fixed;
   inset: var(--title-h) 0 0 0;
   z-index: 20;
@@ -1084,7 +1084,7 @@ kbd {
   justify-content: center;
   background: rgba(0, 0, 0, 0.35);
 }
-:is(#help, #info, #fmt, #skin, #lang, #hotkey, #extList, #skinList) .helpBox {
+:is(#help, #info, #fmt, #skin, #lang, #hotkey, #extList, #pageExtList, #skinList) .helpBox {
   width: min(900px, 94vw);
   max-height: 85vh;
   overflow-y: auto;
@@ -1094,9 +1094,9 @@ kbd {
   background: var(--panel);
   color: var(--text);
 }
-:is(#help, #info, #fmt, #skin, #lang, #hotkey, #extList, #skinList) .helpHead { display: flex; align-items: center; }
-:is(#help, #info, #fmt, #skin, #lang, #hotkey, #extList, #skinList) h2 { margin: 0; font-size: 16px; }
-#helpClose, #infoClose, #fmtClose, #skinClose, #langClose, #hotkeyClose, #extListClose, #skinListClose { margin-left: auto; border: 0; background: none; color: var(--muted); font: inherit; font-size: 16px; cursor: pointer; }
+:is(#help, #info, #fmt, #skin, #lang, #hotkey, #extList, #pageExtList, #skinList) .helpHead { display: flex; align-items: center; }
+:is(#help, #info, #fmt, #skin, #lang, #hotkey, #extList, #pageExtList, #skinList) h2 { margin: 0; font-size: 16px; }
+#helpClose, #infoClose, #fmtClose, #skinClose, #langClose, #hotkeyClose, #extListClose, #pageExtListClose, #skinListClose { margin-left: auto; border: 0; background: none; color: var(--muted); font: inherit; font-size: 16px; cursor: pointer; }
 /* F1 的分頁（見 開發筆記 D156）：一頁一欄；每頁疊在同一格、沒選到的 visibility:hidden，框照最高的那頁一樣高，換頁不跳 */
 #helpTabs { display: flex; flex-wrap: wrap; margin-top: 8px; border-bottom: 1px solid var(--line); }
 #helpTabs button { margin-bottom: -1px; padding: 6px 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
@@ -1113,17 +1113,17 @@ kbd {
 #help td:first-child { width: 150px; white-space: nowrap; }
 #help kbd { font-size: 12px; }
 :is(#info, #fmt, #skin, #lang, #hotkey) h3 { margin: 14px 0 4px; color: var(--accent); font-size: 13px; }
-:is(#info, #fmt, #skin, #lang, #hotkey, #extList, #skinList) .filesLead { margin: 4px 0; color: var(--muted); font-size: 13px; }
-:is(#info, #lang, #extList, #skinList) .filesTable { width: 100%; border-collapse: collapse; font-size: 13px; }
-:is(#info, #lang, #extList, #skinList) .filesTable th { width: 110px; padding: 8px 12px 8px 0; text-align: left; vertical-align: top; white-space: nowrap; }
-:is(#info, #lang, #extList, #skinList) .filesTable td { padding: 8px 0; vertical-align: top; }
-:is(#info, #lang, #extList, #skinList) .filesTable tr + tr > * { border-top: 1px solid var(--line); }
-:is(#info, #extList, #skinList) .filesTable td > code { word-break: break-all; user-select: text; }
-:is(#info, #lang, #extList, #skinList) .filesTable p { margin: 4px 0 0; color: var(--muted); }
+:is(#info, #fmt, #skin, #lang, #hotkey, #extList, #pageExtList, #skinList) .filesLead { margin: 4px 0; color: var(--muted); font-size: 13px; }
+:is(#info, #lang, #extList, #pageExtList, #skinList) .filesTable { width: 100%; border-collapse: collapse; font-size: 13px; }
+:is(#info, #lang, #extList, #pageExtList, #skinList) .filesTable th { width: 110px; padding: 8px 12px 8px 0; text-align: left; vertical-align: top; white-space: nowrap; }
+:is(#info, #lang, #extList, #pageExtList, #skinList) .filesTable td { padding: 8px 0; vertical-align: top; }
+:is(#info, #lang, #extList, #pageExtList, #skinList) .filesTable tr + tr > * { border-top: 1px solid var(--line); }
+:is(#info, #extList, #pageExtList, #skinList) .filesTable td > code { word-break: break-all; user-select: text; }
+:is(#info, #lang, #extList, #pageExtList, #skinList) .filesTable p { margin: 4px 0 0; color: var(--muted); }
 :is(#info, #fmt, #skin) .filesTable code[data-missing]::after { content: attr(data-missing); color: var(--muted); }   /* 用 ::after：選起來複製時不會帶到；字（「（目前沒有）」）由 app.js 放進 data-missing，才換得了語言（D131） */
 :is(#info, #fmt, #skin) .filesTable code[data-placeholder] { color: var(--muted); }   /* 不是路徑，是「放在哪就在哪」這種說明 */
 /* 開啟位置（見 開發筆記 D051）：接在路徑後面；位置目前沒有就變灰 */
-:is(#info, #fmt, #skin, #lang, #hotkey, #extList, #skinList) .openBtn {
+:is(#info, #fmt, #skin, #lang, #hotkey, #extList, #pageExtList, #skinList) .openBtn {
   margin: 0 2px 0 8px;
   padding: 0 6px;
   border: 1px solid var(--line);
@@ -1134,7 +1134,7 @@ kbd {
   font-size: 12px;
   cursor: pointer;
 }
-:is(#info, #fmt, #skin, #lang, #hotkey, #extList, #skinList) .openBtn:disabled { color: var(--muted); cursor: default; opacity: 0.6; }
+:is(#info, #fmt, #skin, #lang, #hotkey, #extList, #pageExtList, #skinList) .openBtn:disabled { color: var(--muted); cursor: default; opacity: 0.6; }
 /* 快捷鍵頁（D169）：開關、按鍵一行一項；狀態可以用是主色、被佔用／認不得是待處理的紅 */
 #hotkey .hkRow { margin: 8px 0; font-size: 13px; }
 #hkKey { display: inline-block; min-width: 90px; margin-left: 4px; text-align: center; }
@@ -1159,21 +1159,21 @@ kbd {
 #fontSample .sample-body { margin-top: 6px; font: calc(var(--fs) - 1px)/1.6 var(--mono); }
 :is(#info, #fmt, #skin) .filesTable .now { display: block; width: fit-content; margin-top: 4px; padding: 0 6px; border-radius: 3px; background: var(--accent-bg); color: var(--accent); font-size: 12px; font-weight: normal; }
 :is(#info, #fmt, #skin, #lang) .filesSteps { margin: 0; padding-left: 22px; font-size: 13px; line-height: 1.7; }
-/* 擴充清單（見 開發筆記 D055、D056、D078、D085）：擴充一個一列；按鈕借「開啟位置」的樣子。外觀包清單（D062）也一樣 */
-:is(#extList, #skinList, #lang) .filesLead code { word-break: break-all; user-select: text; }
-:is(#extList, #skinList, #lang) .filesTable .extVer { color: var(--muted); font-weight: normal; }
-:is(#extList, #skinList, #lang) .extState[data-state="enabled"] { color: var(--accent); }
-:is(#extList, #skinList, #lang) .extState[data-state="incompatible"], :is(#extList, #skinList, #lang) .extState[data-state="broken"] { color: var(--todo); }
+/* 擴充清單（見 開發筆記 D055、D056、D078、D085）：擴充一個一列；按鈕借「開啟位置」的樣子。外觀包清單（D062）、擴充頁的擴充清單（D222）也一樣 */
+:is(#extList, #pageExtList, #skinList, #lang) .filesLead code { word-break: break-all; user-select: text; }
+:is(#extList, #pageExtList, #skinList, #lang) .filesTable .extVer { color: var(--muted); font-weight: normal; }
+:is(#extList, #pageExtList, #skinList, #lang) .extState[data-state="enabled"] { color: var(--accent); }
+:is(#extList, #pageExtList, #skinList, #lang) .extState[data-state="incompatible"], :is(#extList, #pageExtList, #skinList, #lang) .extState[data-state="broken"] { color: var(--todo); }
 /* 先問一次再做：擴充的「確定啟用」、外觀包的「確定刪除」（D073） */
-:is(#extList, #skinList, #lang) .extConfirm { margin-top: 6px; padding: 6px 10px; border-left: 3px solid var(--todo); background: var(--todo-bg); }
-:is(#extList, #skinList, #lang) .extConfirm p { margin: 0 0 6px; color: var(--text); }
-:is(#extList, #skinList, #lang) .extConfirm .extBtn { margin-left: 0; margin-right: 8px; }
+:is(#extList, #pageExtList, #skinList, #lang) .extConfirm { margin-top: 6px; padding: 6px 10px; border-left: 3px solid var(--todo); background: var(--todo-bg); }
+:is(#extList, #pageExtList, #skinList, #lang) .extConfirm p { margin: 0 0 6px; color: var(--text); }
+:is(#extList, #pageExtList, #skinList, #lang) .extConfirm .extBtn { margin-left: 0; margin-right: 8px; }
 /* 清單另開一張（D085）：說明、搜尋框固定在上面，只有清單那塊捲；篩掉的列 hidden。
    上緣固定（不置中）：打字篩掉幾列時只有下緣往上縮，搜尋框不會跟著跳 */
-#extList, #skinList { align-items: flex-start; padding-top: 7.5vh; }
-:is(#extList, #skinList) .helpBox { display: flex; flex-direction: column; overflow: hidden; }
-:is(#extList, #skinList) .listScroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
-:is(#extList, #skinList) .listFind { margin: 8px 0 4px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--text); font: inherit; font-size: 13px; }
+#extList, #pageExtList, #skinList { align-items: flex-start; padding-top: 7.5vh; }
+:is(#extList, #pageExtList, #skinList) .helpBox { display: flex; flex-direction: column; overflow: hidden; }
+:is(#extList, #pageExtList, #skinList) .listScroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+:is(#extList, #pageExtList, #skinList) .listFind { margin: 8px 0 4px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--text); font: inherit; font-size: 13px; }
 /* 請 AI 寫一個新的格式（見 開發筆記 D056）：要寫匯入還是匯出（D079），說明的字照選的那種顯示 */
 #fmt[data-ai="import"] [data-kind="export"], #fmt[data-ai="export"] [data-kind="import"] { display: none; }
 :is(#fmt, #lang) .aiKind { margin: 4px 0; font-size: 13px; }

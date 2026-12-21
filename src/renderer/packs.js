@@ -57,8 +57,8 @@ function filterList(table, find, noHit) {
   for (const tr of table.rows) tr.hidden = !words.every(w => tr.dataset.find.includes(w));
   noHit.hidden = !table.rows.length || [...table.rows].some(tr => !tr.hidden);
 }
-/* 擴充、外觀包的清單另開一張（D085；外觀包的蓋在外觀頁上面，擴充的從齒輪選單打開，D220）（都是 id）：page 那張、table、搜尋框 find、搜不到的字 noHit、寫資料夾的 dir；
-   manage 是打開它的鈕、closeBtn 是 ✕；load() 讀清單、render(r) 畫；action(b) 是按了一列裡的鈕。點外面只關這張（底下有那頁的話回到那頁）。回 { close } */
+/* 擴充、外觀包的清單另開一張（D085），蓋在格式頁、外觀頁上面（都是 id）：page 那張、table、搜尋框 find、搜不到的字 noHit、寫資料夾的 dir；
+   manage 是打開它的鈕、closeBtn 是 ✕；load() 讀清單、render(r) 畫；action(b) 是按了一列裡的鈕。點外面只關這張，回到底下那頁。回 { close } */
 function packList({ page, table, find, noHit, dir, manage, closeBtn, load, render, action }) {
   const close = () => { $(page).hidden = true; };
   const show = async () => {
