@@ -7241,6 +7241,37 @@ $('hi').onclick = () => daybook.toast('哈囉 E166');
       && (await w.textContent('#shotMenu [data-act="copy"]')) === '複製' && await w.isVisible('#shotMenu [data-act="edit"]') && await w.isVisible('#shotMenu [data-act="print"]'));
     await w.click('#shotMenu [data-act="copy"]');
     ok('E113 右鍵的複製（一張）：圖＋檔案，跟滑過的複製一樣', await waitFor(() => fs.readFileSync(clip13).equals(tiny) && clipUri() === fileUrl('401.png')), clipUri());
+    // E168：框選後按 Ctrl+C（D224）——跟右鍵的複製一樣：兩張只放檔案、一張是圖＋檔案；放大看開著、取名的輸入框裡、沒選到時不複製選到的
+    await pickTwo();
+    await w.keyboard.press('Control+c');
+    ok('E168 框兩張按 Ctrl+C：只放檔案、照畫面上的順序、提示幾張，還是選著', await waitFor(async () => clipUri() === [fileUrl('640.png'), fileUrl('638.png')].join('\r\n')
+      && fs.readFileSync(clip13).length === 0 && (await toast13()).includes('已複製 2 張')) && same(await picked(), ['640.png', '638.png']), clipUri());
+    await mdrag(...in638, in638[0] + 20, in638[1] + 10);
+    await w.keyboard.press('Control+c');
+    ok('E168 只框一張按 Ctrl+C：圖＋檔案（跟滑過的複製一樣）', await waitFor(() => clipUri() === fileUrl('638.png') && fs.readFileSync(clip13).equals(fs.readFileSync(path.join(shots13, '638.png')))), clipUri());
+    // 不該複製的：用合成的 keydown 量（沒被 preventDefault、剪貼簿檔沒變）——真的按 Ctrl+C 沒被攔下會走系統的複製，不碰真的剪貼簿
+    const ctrlC = async () => {
+      const before = clipUri();
+      const prevented = await w.evaluate(() => { const ev = new KeyboardEvent('keydown', { key: 'c', ctrlKey: true, bubbles: true, cancelable: true }); document.activeElement.dispatchEvent(ev); return ev.defaultPrevented; });
+      await sleep(200);
+      return { prevented, same: clipUri() === before };
+    };
+    await pickTwo();
+    await shotCard('401.png').locator('.shot-open').click();
+    await waitFor(() => w.isVisible('#shotBig'));
+    const inBig = await ctrlC();
+    ok('E168 前提：點 401 放大看，640、638 還選著', same(await picked(), ['640.png', '638.png']) && (await bigAt()).rel === '401.png', JSON.stringify(await picked()));
+    ok('E168 放大看開著時 Ctrl+C：不複製選到的', !inBig.prevented && inBig.same, JSON.stringify(inBig));
+    await w.keyboard.press('Escape');
+    await waitFor(() => w.isHidden('#shotBig'));
+    await pickTwo();
+    await shotBtn('401.png', '.shot-keep');
+    const inName = await ctrlC();
+    ok('E168 取名的輸入框裡 Ctrl+C：照常複製字（不攔、不複製選到的）', await w.evaluate(() => document.activeElement.matches('.shot-name-in')) && !inName.prevented && inName.same, JSON.stringify(inName));
+    await w.keyboard.press('Escape');
+    await w.click('#shotView section h3');
+    const none = await ctrlC();
+    ok('E168 沒選到時 Ctrl+C：不做事', (await picked()).length === 0 && await w.evaluate(() => document.activeElement.id) === 'shotView' && !none.prevented && none.same, JSON.stringify(none));
     // 保留那段收起來時（D143〈後續〉）：收起來就取消選取裡面的；收著時拖，框不到裡面的（看不到的卡片位置不是 0，疊在底下的縮圖那裡）
     const keptCards = w.locator('#shotView details .shot');
     await keptCards.first().scrollIntoViewIfNeeded();
