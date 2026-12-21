@@ -6788,6 +6788,84 @@ $('hi').onclick = () => daybook.toast('哈囉 E166');
     await appG.close();
   }
 
+  // E169：建立新的擴充頁（見 開發筆記 D225）——齒輪「擴充…」的「建立新的…」：name 不對不建；建好的骨架＋說明檔直接在 page-extensions\<name>、未啟用，
+  // 那一列寫建在哪（啟用後重畫也還在）；同名的不建、不換；啟用、點開頁籤，骨架的畫面叫得到後台、底色用 daybook 給的變數；改 package.json 的頁籤名稱，右鍵「重新載入」就換
+  const udN = path.join(tmpRoot, 'profile169'), dataN = path.join(tmpRoot, 'data169');
+  const rootN = path.join(udN, 'page-extensions'), extN = path.join(rootN, 'my-page');
+  fs.mkdirSync(dataN);
+  fs.mkdirSync(udN);
+  fs.writeFileSync(path.join(udN, 'settings.json'), JSON.stringify({ dataDir: dataN }));
+  const appN = await launch(pw, ['--user-data', udN]);
+  try {
+    const w = appN.page;
+    const toastN = () => w.textContent('#toast').catch(() => '');
+    const rowN = '#pageExtTable tr[data-ext="my-page"]';
+    const tabN = '#activity > [data-tab="x_my-page_main"]';
+    const page = sel => w.frameLocator('#extPane iframe.on').locator(sel);
+    const fr = () => w.frames().find(f => f.url().startsWith('extpage://my-page/'));
+    await waitFor(async () => (await w.$$('#cards .card, #cards .empty')).length > 0, 8000);
+    await viaSettings(w, '#extBtn');
+    await waitFor(() => w.isVisible('#pageExtList'));
+    await w.click('#pageExtNew');
+    ok('E169 按「建立新的…」：展開打 name 的那塊，游標在框裡', await waitFor(() => w.isVisible('#pageExtNewBox')) && (await w.evaluate(() => document.activeElement.id)) === 'pageExtNewName');
+    await w.fill('#pageExtNewName', 'My Page');
+    await w.click('#pageExtNewBox [data-act="new"]');
+    ok('E169 name 不對（大寫、空白）：不建，提示寫規矩；那塊留著改', await waitFor(async () => (await toastN()).includes('name 只能用英文小寫、數字、-'))
+      && (!fs.existsSync(rootN) || fs.readdirSync(rootN).length === 0) && await w.isVisible('#pageExtNewBox'), await toastN());
+    await w.fill('#pageExtNewName', 'my-page');
+    await w.press('#pageExtNewName', 'Enter');
+    ok('E169 Enter 建立：骨架和說明檔建在 page-extensions\\my-page，列成未啟用、游標在「啟用」上，提示按「啟用」才會用；打 name 的那塊收起來',
+      await waitFor(async () => (await w.$eval(rowN + ' .extState', e => e.dataset.state).catch(() => null)) === 'disabled')
+      && ['package.json', 'index.js', 'page.html', 'AGENTS.md', 'CLAUDE.md'].every(f => fs.existsSync(path.join(extN, f)))
+      && (await w.evaluate(() => document.activeElement.dataset.act)) === 'ask' && (await toastN()).includes('已建立「my-page」：按「啟用」才會用') && !(await w.isVisible('#pageExtNewBox')), await toastN());
+    const made = await w.textContent(rowN + ' .extMade').catch(() => '');
+    ok('E169 那一列寫建在哪、叫 agent 照 AGENTS.md 改', (await w.textContent(rowN + ' .extMade code').catch(() => '')) === extN && made.includes('AGENTS.md'), made);
+    fs.appendFileSync(path.join(extN, 'index.js'), '\n// E169 標記\n');   // 同名的再建一次不能蓋掉
+    await w.click('#pageExtNew');
+    await w.fill('#pageExtNewName', 'my-page');
+    await w.click('#pageExtNewBox [data-act="new"]');
+    ok('E169 同名的：不建、不換（原本的檔還在），提示換一個 name', await waitFor(async () => (await toastN()).includes('已經有「my-page」了，換一個 name'))
+      && fs.readFileSync(path.join(extN, 'index.js'), 'utf8').includes('E169 標記') && fs.readdirSync(rootN).length === 1, await toastN());
+    await w.click('#pageExtNewBox [data-act="newCancel"]');
+    ok('E169 取消：打 name 的那塊收起來', await waitFor(async () => !(await w.isVisible('#pageExtNewBox'))));
+    await w.click(rowN + ' [data-act="ask"]');
+    await w.click(rowN + ' [data-act="on"]');
+    ok('E169 啟用（清單重畫）：那一列還寫建在哪', await waitFor(async () => (await w.$eval(rowN + ' .extState', e => e.dataset.state).catch(() => null)) === 'enabled')
+      && (await w.textContent(rowN + ' .extMade code').catch(() => '')) === extN);
+    await w.keyboard.press('Escape');
+    await waitFor(async () => (await w.$$(tabN)).length === 1, 8000);
+    await w.click(tabN);
+    await waitFor(() => page('#hello').isVisible({ timeout: 500 }).catch(() => false), 8000);
+    // 骨架的底色：body 用 var(--daybook-bg)，量出來跟 daybook 送的變數一樣、不是透明（變數送到之前是透明，等它）
+    const look = await waitFor(async () => {
+      const v = await fr().evaluate(() => {
+        const d = document.createElement('div');
+        d.style.backgroundColor = getComputedStyle(document.documentElement).getPropertyValue('--daybook-bg');
+        document.body.append(d);
+        const want = getComputedStyle(d).backgroundColor;
+        d.remove();
+        return [getComputedStyle(document.body).backgroundColor, want];
+      }).catch(() => null);
+      return v && v[0] === v[1] && v[0] !== 'rgba(0, 0, 0, 0)' ? v : null;
+    });
+    ok('E169 骨架的畫面：底色是 daybook 給的 --daybook-bg', !!look, JSON.stringify(look));
+    await page('#hello').click();
+    const out = await waitFor(async () => { const t = await page('#out').textContent({ timeout: 500 }).catch(() => ''); return t.includes('哈囉') ? t : null; }, 8000);
+    ok('E169 骨架的畫面按「叫後台」：後台 hello 回的顯示出來、daybook 下面跳提示', !!out && JSON.parse(out).text === '哈囉，daybook'
+      && ((await toastN()) || '').includes('後台回來了'), out);
+    // 照 AGENTS.md〈怎麼試〉：改 package.json 的頁籤名稱（版本號沒改），右鍵「重新載入」就換
+    const pkgN = JSON.parse(fs.readFileSync(path.join(extN, 'package.json'), 'utf8'));
+    pkgN.contributes.pages[0].label = 'E169 改過的頁';
+    fs.writeFileSync(path.join(extN, 'package.json'), JSON.stringify(pkgN));
+    await w.click(tabN, { button: 'right' });
+    await waitFor(() => w.isVisible('#extTabMenu'));
+    await w.click('#extTabMenu [data-act="reload"]');
+    ok('E169 改了頁籤名稱、右鍵「重新載入」：頁籤換成新的名稱，還開著那頁', await waitFor(async () => (await w.$eval(tabN, b => b.getAttribute('aria-label')).catch(() => null)) === 'E169 改過的頁')
+      && await waitFor(() => page('#hello').isVisible({ timeout: 500 }).catch(() => false)));
+  } finally {
+    await appN.close();
+  }
+
   // E59：記住視窗大小、位置、最大化（見 開發筆記 D082）——沒記過照預設開，關掉時記下來；改成記 1000×700 再開，照記的開。
   // 用 Windows 的關視窗（WM_CLOSE，跟按 ✕、Alt+F4 一樣）關，才走得到關掉時記；安靜跑時視窗在螢幕外、不能放大（D052），只比大小
   const ud10 = path.join(tmpRoot, 'profile10');

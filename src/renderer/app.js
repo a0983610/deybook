@@ -4965,6 +4965,11 @@ function renderPageExts(r) {
     if (x.state === 'disabled') td.append(packBtn(L('啟用'), 'ask'));
     td.append(packBtn(L('刪除'), 'delAsk'));
     if (x.pages.length) td.append(el('p', null, L('擴充頁：{list}', { list: joinList(x.pages.map(p => p.label)) })));
+    if (pageExtMade && pageExtMade.name === x.name) {   // 這次「建立新的…」建的（D225）：寫建在哪，叫 agent 去那裡改
+      const p = el('p', 'extMade', L('剛建好，資料夾：'));
+      p.append(el('code', null, pageExtMade.dir), L('。在這個資料夾叫 agent 照 AGENTS.md 改，改了在頁籤上按右鍵「重新載入」'));
+      td.append(p);
+    }
     if (x.state === 'disabled') packConfirm(td, pageExtWarn(x), [L('確定啟用'), 'on'], 'cancel', 'on');
     packConfirm(td, L('把「{name}」的資料夾（{folder}）丟到資源回收筒？要救回來，到資源回收筒還原就好。', { name: x.displayName, folder: x.folder }), [L('確定刪除'), 'del'], 'delCancel', 'del');
     return tr;
@@ -4973,6 +4978,7 @@ function renderPageExts(r) {
   filterList($('pageExtTable'), $('pageExtFind'), $('pageExtNoHit'));
   $('pageExtReplace').hidden = true;   // 問著要不要換的那塊（D223）：清單重畫就收起來
   pageExtToken = null;
+  $('pageExtNewBox').hidden = true;   // 打 name 的那塊（D225）也是
 }
 /* 「安裝…」（D223）：選擴充的資料夾，主程序檢查過才複製進來。同名的先在上面問一次（「確定換掉」才換）；
    裝好的未啟用（使用者選的）：游標放到它的「啟用」上，頁籤列重讀（換掉的原本啟用著，頁籤會拿掉） */
@@ -4995,6 +5001,26 @@ function pageExtInstalled(r) {
   return refreshExtPages();
 }
 $('pageExtInstall').addEventListener('click', () => act(async () => pageExtInstalled(await api.installPageExt())));
+/* 「建立新的…」（D225，使用者選的：直接建在擴充頁的資料夾、先未啟用）：上面展開打 name 的那塊，按「建立」（或 Enter）主程序照範本建好骨架＋說明檔。
+   建好的那一列寫建在哪（pageExtMade，這次開著 daybook 都留著），游標放到它的「啟用」上；name 不對、同名的照 act 跳錯，那塊留著改 */
+let pageExtMade = null;   // { name, dir }
+$('pageExtNew').addEventListener('click', () => {
+  $('pageExtNewBox').hidden = false;
+  $('pageExtNewName').focus();
+});
+function pageExtCreate() {
+  act(async () => {
+    const r = await api.newPageExt($('pageExtNewName').value);
+    pageExtMade = { name: r.name, dir: r.made };
+    $('pageExtNewName').value = '';
+    renderPageExts(r);
+    toast(L('已建立「{name}」：按「啟用」才會用', { name: r.name }));
+    $('pageExtTable').querySelector(`tr[data-ext="${CSS.escape(r.name)}"] [data-act="ask"]`)?.focus();
+  });
+}
+$('pageExtNewName').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); pageExtCreate(); }
+});
 function pageExtAction(b) {
   if (b.dataset.act === 'replace' || b.dataset.act === 'replaceCancel') {   // 同名的那塊（D223），不在列裡
     const t = pageExtToken;
@@ -5003,6 +5029,8 @@ function pageExtAction(b) {
     if (b.dataset.act === 'replace') act(async () => pageExtInstalled(await api.installPageExt(t)));
     return;
   }
+  if (b.dataset.act === 'new') return pageExtCreate();   // 打 name 的那塊（D225），不在列裡
+  if (b.dataset.act === 'newCancel') { $('pageExtNewBox').hidden = true; return; }
   const tr = b.closest('tr');
   if (packAsk(b, [{ kind: 'on', ask: 'ask', cancel: 'cancel' }, { kind: 'del', ask: 'delAsk', cancel: 'delCancel' }])) return;
   if (b.dataset.act === 'del') {

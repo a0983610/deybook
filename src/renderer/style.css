@@ -1168,6 +1168,9 @@ kbd {
 :is(#extList, #pageExtList, #skinList, #lang) .extConfirm { margin-top: 6px; padding: 6px 10px; border-left: 3px solid var(--todo); background: var(--todo-bg); }
 :is(#extList, #pageExtList, #skinList, #lang) .extConfirm p { margin: 0 0 6px; color: var(--text); }
 :is(#extList, #pageExtList, #skinList, #lang) .extConfirm .extBtn { margin-left: 0; margin-right: 8px; }
+/* 建立新的擴充頁（D225）：打 name 的框跟「建立」「取消」排一行；建好的那列寫的資料夾可以選起來複製 */
+#pageExtList #pageExtNewName { width: 16em; margin: 0 8px 0 0; }   /* 兩個 id：蓋過 .listFind 的 margin（:is() 裡有 id） */
+#pageExtTable .extMade code { word-break: break-all; user-select: text; }
 /* 清單另開一張（D085）：說明、搜尋框固定在上面，只有清單那塊捲；篩掉的列 hidden。
    上緣固定（不置中）：打字篩掉幾列時只有下緣往上縮，搜尋框不會跟著跳 */
 #extList, #pageExtList, #skinList { align-items: flex-start; padding-top: 7.5vh; }

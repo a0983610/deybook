@@ -1,6 +1,6 @@
 # daybook · 工作流水帳
 
-> 版本：**1.106.1**（視窗標題也會顯示）
+> 版本：**1.107.0**（視窗標題也會顯示）
 
 取代用記事本寫的每日工作紀錄（一個 `.txt` 一天一天往下記）的桌面程式：照原本的寫法一天一天記，
 工具負責把同一支程式、同一個主題的紀錄串起來——「記」跟記事本一樣快，「找」比記事本快。
@@ -508,6 +508,9 @@ Ctrl+Z 整批復原；原檔只讀，不改
   壞掉、版本不合的不裝，提示寫原因。裝好的是未啟用，按「啟用」看過提醒才會跑。
   已經裝了同名的（例如裝新版）：先問「換成新的？」，按「確定換掉」才換——舊的資料夾丟到資源回收筒、換好的也是未啟用；擴充自己存的東西不會刪。
   也可以自己把資料夾放進去（「開啟位置」），再打開這頁就會列出來。
+- 「**建立新的…**」：要自己寫一個（或叫 Claude 這類 agent 寫）。打 `name`（英文小寫、數字、`-`，也是資料夾名稱）按「建立」或 Enter，
+  一個最小可跑的擴充頁（一頁、一個後台指令）和給 agent 看的說明 `AGENTS.md`（`CLAUDE.md` 引用它）直接建在擴充頁的擴充資料夾裡，未啟用；
+  那一列寫建在哪，在那個資料夾叫 agent 照 `AGENTS.md` 改，改了在頁籤上按右鍵「重新載入」（不用重裝）。`name` 不對、已經有同名的不建。
 - 上面的搜尋框打字就篩（名稱、擴充頁名稱，空白隔開的每個詞都要有），只有清單那塊捲；Esc、✕、點外面關掉。
 - 未啟用的按「啟用」先看提醒（什麼時候會執行、能做什麼）、再按「確定啟用」；已啟用的可以停用。
 - 不要的按「刪除」→「確定刪除」，整個資料夾丟到資源回收筒（壞掉的也能刪；刪掉啟用中的會一起停用）
@@ -660,80 +663,23 @@ daybook 會再檢查：匯入的日期是真的日期、沒有重複、內容是
 
 擴充頁是頁籤列上多一顆、點了中間換成你自己的畫面。一頁分兩半：
 
-- **畫面**：擴充資料夾裡的 `.html`，在沙盒裡開。可以跑程式、用 localStorage（每個擴充各一份），但**連不到網路**、alert／表單送不出去；
-  要連網、讀檔、跑程式都交給後台。網頁裡點連結（http、https、mailto）用瀏覽器開，只有使用者自己點的才開。
-- **後台**：擴充的程式檔（`main`），在另一個程序跑（`utilityProcess`）。**第一次點開那顆頁籤才開，切到別的頁籤照樣跑，關掉 daybook、停用擴充才停**。
-  有使用者帳號的全部權限（讀寫檔案、連網、跑別的程式），**只裝信得過的**。
+- **畫面**：擴充資料夾裡的 `.html`，在沙盒裡開，**連不到網路**（連自己資料夾的檔也 `fetch` 不到）、讀不了檔。
+- **後台**：擴充的程式檔，在另一個程序跑（`utilityProcess`）。**第一次點開那顆頁籤才開，切到別的頁籤照樣跑，關掉 daybook、停用擴充才停**。
+  有使用者帳號的全部權限（讀寫檔案、連網、跑別的程式），**只裝信得過的**。畫面要的資料都跟後台要。
 
-**放哪**：`%APPDATA%\daybook\page-extensions\<資料夾>\`，跟格式擴充（`extensions\`）分開放；齒輪「設定」→「擴充…」的「安裝…」選擴充的資料夾就會複製進去
-（也可以自己放，「開啟位置」會打開這個資料夾，沒有就先建），列出來、按「啟用」才會用。不用重開 daybook：「擴充…」每次打開都會重讀。
+**完整的寫法在 [`src/page-ext-template/AGENTS.md`](src/page-ext-template/AGENTS.md)**：package.json、後台、畫面的 `window.daybook`、顏色字型的變數、
+畫面做不到的事、時間限制、怎麼試。這份是擴充頁寫法的正本，寫給 Claude 這類 agent 看（人看也一樣）；裡面的 `{{name}}`、`{{version}}`
+在「建立新的…」時換成打的 name 和這版 daybook 的版本號。
 
-照著改最快：`examples/page-extensions/daybook-example-git/`（Git 版本圖：後台用 `git log` 拿 commit 的 parents、分支、標籤，畫面自己排線、用 SVG 畫；
-點一列看詳細、捲到底載入下一批、全部／目前分支、找 commit、「抓取更新」跑 `git fetch`；要這台電腦有 Git）。
+**怎麼開始**：
 
-**package.json**
-
-```json
-{
-  "name": "daybook-example-git",
-  "displayName": "範例：Git 版本圖",
-  "version": "1.1.0",
-  "main": "index.js",
-  "engines": { "daybook": "^1.104.0", "daybookPage": 1 },
-  "contributes": {
-    "pages": [
-      { "id": "graph", "label": "Git 版本圖", "page": "page.html", "icon": "icon.svg" }
-    ]
-  }
-}
-```
-
-| 欄位 | 意思 |
-|---|---|
-| `name` | 跟〈寫格式擴充〉一樣，另外**只能用英文小寫、數字、`-`** |
-| `engines.daybook` | 跟〈寫格式擴充〉一樣；擴充頁要 `^1.104.0` 以上 |
-| `engines.daybookPage` | 擴充頁介面的版本，現在是 `1`（整數） |
-| `contributes.pages` | 一頁一筆：`id`（英文小寫、數字、`-`，同一個擴充不重複）、`label`（頁籤的名稱）、`page`（畫面，擴充資料夾裡的 `.html`，相對路徑）、`icon`（頁籤的圖示，擴充資料夾裡的 `.svg`，可省，省了是一塊拼圖；照形狀用頁籤列的顏色畫，svg 自己的顏色不用） |
+- 齒輪「設定」→「擴充…」的「建立新的…」（見〈擴充〉）：最小可跑的骨架和這份說明直接建在 `%APPDATA%\daybook\page-extensions\<name>\`，
+  在那個資料夾叫 agent 照 `AGENTS.md` 改，改了在頁籤上按右鍵「重新載入」。
+- 或照範例改：`examples/page-extensions/daybook-example-git/`（Git 版本圖：後台用 `git log` 拿 commit 的 parents、分支、標籤，畫面自己排線、用 SVG 畫；
+  點一列看詳細、捲到底載入下一批、全部／目前分支、找 commit、「抓取更新」跑 `git fetch`；要這台電腦有 Git）。
+  在別的資料夾寫的，用「擴充…」的「安裝…」選它的資料夾裝進去；改了再按一次「安裝…」換掉裝好的那份（換好的要再啟用）。
 
 一個擴充只能是其中一種：擴充頁的擴充寫了 `importFormats`、`exportFormats` 算壞掉；要加格式另外寫一個格式擴充（見〈寫格式擴充〉）。
-
-**後台（程式檔）**
-
-```js
-module.exports = {
-  activate(ctx) { },                 // 可省：後台開好時跑一次（可以 async），例如定時抓資料、用 ctx.post 送給畫面
-  commands: {                        // 畫面叫得到的指令（可以 async）
-    async branches(args, ctx) { return { … }; },
-  },
-};
-```
-
-- `ctx`：`name`（擴充的 name）、`dataDir`（給這個擴充存東西的資料夾，`%APPDATA%\daybook\page-extension-data\<name>\`，刪擴充不會刪）、`post(事件, data)`（送給畫面）。
-- 指令回的、`post` 送的東西照 JSON 轉過再傳（函式、`undefined` 會不見）。丟 `Error` 畫面那邊收到錯誤，訊息寫是哪個擴充、哪個指令。
-- 一個指令最多等 30 秒，超過畫面那邊收到錯誤（後台不關，別的指令照樣能叫）；要更久的（例如 `git fetch`）先回、做完用 `ctx.post` 通知。
-- 後台當掉，畫面收到 `onExit`，下次叫指令會開一個新的。
-
-**畫面（.html）**：在自己的程式前面載入 daybook 給的 `page.js`，就有 `window.daybook`：
-
-```html
-<script src="/_daybook/page.js"></script>
-<script>
-  daybook.call('branches', { all: true }).then(r => { … });    // 叫後台的指令
-  daybook.on('fetched', data => { … });                         // 後台 ctx.post('fetched', data) 送來的
-  daybook.onExit(code => { … });                                // 後台結束了
-  daybook.pickFolder('選一個資料夾').then(dir => { … });       // 跳選資料夾的視窗，取消是 null
-  daybook.toast('好了');                                        // daybook 下面跳提示
-</script>
-```
-
-- 顏色、字型跟著 daybook（黑暗模式、外觀頁選的字型）：html 上有 `--daybook-bg`（底色）、`--daybook-panel`（側欄的底色）、`--daybook-text`（字）、`--daybook-muted`（淡字）、
-  `--daybook-accent`（強調色）、`--daybook-line`（框線）、`--daybook-font`（介面字型）、`--daybook-mono`（內容字型）、`--daybook-size`（內容字的大小）這幾個 CSS 變數，
-  `data-daybook-theme` 是 `light` 或 `dark`。
-- 檔案用相對路徑（同一個擴充資料夾裡的 css、js、圖）；`_daybook/` 是 daybook 留著的，擴充資料夾裡不要用這個名字。
-- 在畫面裡按 Ctrl+1～9、Alt+1～9 換頁籤、F1 叫出快捷鍵表；Ctrl+W 不會關掉 daybook。
-
-**改了程式、畫面之後**：在頁籤上按右鍵「重新載入」：後台關掉、畫面重新載入，吃到改過的檔。改了 `version` 要到「擴充…」再按一次「啟用」。
-在別的資料夾寫的：改好按「安裝…」再選一次，換掉裝好的那份（換好的要再啟用）。
 
 ### 做外觀包
 

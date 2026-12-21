@@ -848,6 +848,11 @@
         都會列在下面，按「啟用」才會用。<b>擴充是別人寫的程式，可以讀寫你電腦上所有你能碰的檔案、連上網路，只啟用信得過的。</b></p>
       <!-- 安裝的跟已經裝了的同名（D223）：先問一次，按「確定換掉」才換 -->
       <div id="pageExtReplace" class="extConfirm" hidden><p></p><button class="openBtn extBtn" type="button" data-act="replace">確定換掉</button><button class="openBtn extBtn" type="button" data-act="replaceCancel">取消</button></div>
+      <!-- 建立新的擴充頁（見 開發筆記 D225）：打 name 按「建立」，骨架＋給 agent 的說明檔（AGENTS.md）直接建在擴充頁的資料夾，未啟用 -->
+      <p class="filesLead">要自己寫一個（或叫 Claude 這類 agent 寫）：按<button id="pageExtNew" class="openBtn" type="button" title="建一個最小可跑的擴充頁，附給 agent 看的說明（AGENTS.md）">建立新的…</button>，
+        在建好的資料夾叫 agent 照裡面的 AGENTS.md 改。</p>
+      <div id="pageExtNewBox" class="extConfirm" hidden><p>name：英文小寫、數字、-，也是資料夾名稱，建好之後不要改</p><input id="pageExtNewName" class="listFind" maxlength="60" spellcheck="false"
+        placeholder="例如 my-page"><button class="openBtn extBtn" type="button" data-act="new">建立</button><button class="openBtn extBtn" type="button" data-act="newCancel">取消</button></div>
       <input id="pageExtFind" class="listFind" type="search" placeholder="找擴充：名稱、擴充頁名稱（空白隔開，每個詞都要有）" spellcheck="false">
       <div class="listScroll">
         <p id="pageExtNone" class="filesLead">還沒有裝擴充頁。</p>

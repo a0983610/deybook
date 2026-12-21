@@ -1474,6 +1474,52 @@ module.exports = {
       pg.stop('noact');
     }
 
+    /* PG3：建立新的擴充頁（見 開發筆記 D225）——src/page-ext-template/ 照抄成骨架：讀得到、未啟用、佔位字都換掉、後台叫得到。
+       AGENTS.md 是擴充頁寫法的正本：page.js 的函式、顏色字型的變數、時間限制要跟程式對得上；它寫的「node_modules 裡的套件 require 得到」
+       「〈自己先驗〉那行 node -e」要真的成立 */
+    {
+      const { execFileSync } = require('child_process');
+      const pagesMod = require(path.join(ROOT, 'src/main/pages.js'));
+      const root = tmpDir(), dataRoot = tmpDir();
+      const dir = path.join(root, 'my-page');
+      pagesMod.makeSkeleton(dir, 'my-page', appV);
+      const files = fs.readdirSync(dir).sort();
+      check('PG3 骨架的檔：package.json、後台、畫面、給 agent 的說明（AGENTS.md、引用它的 CLAUDE.md）', files, ['AGENTS.md', 'CLAUDE.md', 'index.js', 'package.json', 'page.html']);
+      ok('PG3 佔位字（{{name}}、{{version}}）都換掉了', files.every(f => !fs.readFileSync(path.join(dir, f), 'utf8').includes('{{')),
+        files.filter(f => fs.readFileSync(path.join(dir, f), 'utf8').includes('{{')).join('、'));
+      const x = pagesMod.scan(root, appV, {})[0];
+      check('PG3 建好的骨架：讀得到、未啟用；name、名稱、頁籤名稱都是打的 name，engines.daybook 是這版', [x.state, x.reason, x.name, x.displayName, x.range, x.pages, x.pageApi],
+        ['disabled', '', 'my-page', 'my-page', '^' + appV, [{ id: 'main', label: 'my-page', page: 'page.html', icon: null }], 1]);
+      const agents = fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
+      ok('PG3 AGENTS.md 寫是照這版 daybook 寫的；CLAUDE.md 一行 @AGENTS.md 引用它', agents.includes(`照 daybook ${appV} 寫`) && /^@AGENTS\.md\s*$/m.test(fs.readFileSync(path.join(dir, 'CLAUDE.md'), 'utf8')));
+      // 正本跟程式對得上：page.js 給的函式（Object.freeze 那幾個）、送過去的 --daybook-* 變數（app.js 的 EXT_VARS）、activate 和指令的時間限制（pages.js 的預設）
+      const fns = [...fs.readFileSync(path.join(ROOT, 'src/page-api.js'), 'utf8').match(/Object\.freeze\(\{([\s\S]*?)\n {2}\}\);/)[1].matchAll(/^ {4}(\w+)[:(]/gm)].map(m => m[1]);
+      const vars = [...fs.readFileSync(path.join(ROOT, 'src/renderer/app.js'), 'utf8').match(/const EXT_VARS = \[([\s\S]*?)\];/)[1].matchAll(/'(--daybook-[a-z]+)'/g)].map(m => m[1]);
+      const [, startMs, callMs] = fs.readFileSync(path.join(ROOT, 'src/main/pages.js'), 'utf8').match(/startMs = (\d+), callMs = (\d+)/);
+      check('PG3 AGENTS.md 寫了 page.js 的每個函式、每個顏色字型變數（漏寫的列出來）',
+        [fns.length, vars.length, fns.filter(f => !agents.includes(`daybook.${f}(`)), vars.filter(v => !agents.includes('`' + v + '`'))], [5, 9, [], []]);
+      ok('PG3 AGENTS.md 寫的時間限制照 pages.js：activate 10 秒、指令 30 秒', agents.includes(`${startMs / 1000} 秒內跑完`) && agents.includes(`最多等 ${callMs / 1000} 秒`), `${startMs} ${callMs}`);
+      // 後台：真的開子程序跑骨架的 index.js（同 PG2）。AGENTS.md 說 node_modules 放在擴充資料夾裡就 require 得到：放一個假套件、加一個指令叫它
+      fs.mkdirSync(path.join(dir, 'node_modules', 'pg3-dep'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'node_modules', 'pg3-dep', 'index.js'), "module.exports = () => 'dep ok';");
+      fs.appendFileSync(path.join(dir, 'index.js'), "\nmodule.exports.commands.dep = () => require('pg3-dep')();\n");
+      const forkPage = () => {
+        const c = require('child_process').fork(path.join(ROOT, 'src/main/page-host.js'), [], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+        children.push(c);
+        return { postMessage: m => c.send(m), on: (e, fn) => c.on(e, fn), kill: () => c.kill() };
+      };
+      const pg = pagesMod.createPages({ find: n => (n === 'my-page' ? x : null), fork: forkPage, dataRoot: () => dataRoot, send: () => {} });
+      const hi = await pg.call('my-page', 'hello', { who: 'PG3' });
+      check('PG3 骨架的後台：hello 回打招呼、後台跑的 Node 版本', [hi.text, hi.node], ['哈囉，PG3', process.versions.node]);
+      check('PG3 擴充資料夾裡 node_modules 的套件 require 得到', await pg.call('my-page', 'dep'), 'dep ok');
+      pg.stop('my-page');
+      // AGENTS.md〈自己先驗〉那兩行：照抄 node -e 那行（拿掉外面的 node -e "…"）在骨架的資料夾跑
+      execFileSync(process.execPath, ['--check', 'index.js'], { cwd: dir });
+      const line = agents.split('\n').map(l => l.trimEnd()).find(l => l.startsWith('node -e "'));
+      const out = line ? execFileSync(process.execPath, ['-e', line.slice('node -e "'.length, -1)], { cwd: dir, encoding: 'utf8' }) : '';
+      ok('PG3 AGENTS.md〈自己先驗〉的 node -e：在骨架的資料夾跑得起來、印出 hello 回的', out.includes('"text":"哈囉，test"'), out || '（AGENTS.md 找不到 node -e 那行）');
+    }
+
     /* 請 AI 寫的擴充（見 開發筆記 D056）：拿範例改個名字當成 AI 回的 */
     const ai = require(path.join(ROOT, 'src/main/ai-ext.js'));
     const prompt = ai.buildPrompt(appV);

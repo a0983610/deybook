@@ -136,6 +136,8 @@ contextBridge.exposeInMainWorld('daybook', {
   // 安裝（D223）：沒給 token 跳選資料夾的視窗；回 null（取消）、{ token, conflict: { name, version, old, oldVersion } }（同名的，要問）、
   // 裝好的 { name, dir, exts }；問過要換的再帶 token 叫一次
   installPageExt: token => ipcRenderer.invoke('pageExt:install', token || null),
+  // 建立新的擴充頁（D225）：骨架＋給 agent 的說明檔建在擴充頁的資料夾，未啟用；回 { name, made（建在哪）, dir, exts }，name 不對、同名的丟錯
+  newPageExt: name => ipcRenderer.invoke('pageExt:new', name),
   // 請 AI 寫擴充（見 開發筆記 D056、D079）：kind 是 'import'｜'export'；site 是 'gemini'｜'chatgpt'；
   // aiTry 回 { kind, stage, errors } 或預覽（帶 token），選檔取消回 null
   aiPrompt: kind => ipcRenderer.invoke('ai:prompt', kind),

@@ -1,0 +1,12 @@
+{
+  "name": "{{name}}",
+  "displayName": "{{name}}",
+  "version": "1.0.0",
+  "main": "index.js",
+  "engines": { "daybook": "^{{version}}", "daybookPage": 1 },
+  "contributes": {
+    "pages": [
+      { "id": "main", "label": "{{name}}", "page": "page.html" }
+    ]
+  }
+}

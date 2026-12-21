@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>{{name}}</title>
+<!-- daybook 給的介面（window.daybook）：要放在自己的程式前面。寫法見 AGENTS.md -->
+<script src="/_daybook/page.js"></script>
+<style>
+  /* 顏色、字型跟著 daybook（黑暗模式、外觀頁選的字型）：用 --daybook-* 變數 */
+  body { margin: 0; padding: 16px 20px; background: var(--daybook-bg); color: var(--daybook-text); font-family: var(--daybook-font); }
+  h1 { margin: 0 0 12px; font-size: 18px; }
+  .muted { color: var(--daybook-muted); }
+  button { padding: 4px 12px; border: 1px solid var(--daybook-line); border-radius: 4px; background: var(--daybook-panel); color: var(--daybook-text); font: inherit; cursor: pointer; }
+  button:hover { border-color: var(--daybook-accent); }
+  pre { font-family: var(--daybook-mono); font-size: var(--daybook-size); white-space: pre-wrap; }
+</style>
+</head>
+<body>
+  <h1>擴充頁骨架</h1>
+  <p class="muted">這一頁是「建立新的…」做出來的骨架：叫 agent 照這個資料夾裡的 AGENTS.md 改成你要的功能。</p>
+  <p><button id="hello" type="button">叫後台</button></p>
+  <pre id="out"></pre>
+<script>
+  const out = document.getElementById('out');
+  // 叫後台 index.js 的 commands.hello；出錯會 reject（訊息寫是哪個擴充、哪個指令）
+  document.getElementById('hello').addEventListener('click', async () => {
+    try {
+      const r = await daybook.call('hello', { who: 'daybook' });
+      out.textContent = JSON.stringify(r, null, 2);
+      daybook.toast('後台回來了');
+    } catch (e) {
+      out.textContent = e.message;
+    }
+  });
+</script>
+</body>
+</html>

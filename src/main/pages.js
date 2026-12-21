@@ -121,6 +121,18 @@ function scan(dir, appVersion, enabled) {
   return list;
 }
 
+/* 建立新的擴充頁（見 開發筆記 D225）：src/page-ext-template/ 的每個檔照抄到 to 這個資料夾，{{name}}、{{version}}（這版 daybook）換掉。
+   範本是最小可跑的骨架＋給 agent 的說明（AGENTS.md，擴充頁寫法的正本；CLAUDE.md 一行引用它）。
+   name、to 還沒有人用由呼叫的先檢查；name 只有英文小寫、數字、-，直接塞進檔案不用跳脫 */
+const TEMPLATE_DIR = path.join(__dirname, '..', 'page-ext-template');
+function makeSkeleton(to, name, appVersion) {
+  fs.mkdirSync(to, { recursive: true });
+  for (const f of fs.readdirSync(TEMPLATE_DIR)) {
+    const text = fs.readFileSync(path.join(TEMPLATE_DIR, f), 'utf8').replaceAll('{{name}}', name).replaceAll('{{version}}', appVersion);
+    fs.writeFileSync(path.join(to, f), text);
+  }
+}
+
 /* 開一個擴充的後台。fork(ext) 回傳 utilityProcess 那種子程序：postMessage、on('message')、on('exit')、kill。
    ext：scan 出來的那一個（name、displayName、file）；dataDir：給它存東西的資料夾。回傳：
      ready：開好了（require、activate 跑完）；開不起來、超過 startMs 就 reject（程序關掉）
@@ -241,7 +253,7 @@ const PAGE_HOOKS = `if (!window.__daybookHooks) {
 /* 畫面叫的 handler（main.js 啟動時叫一次）。name 是擴充的 name；Electron 在這裡才 require：parser 測試直接 require 這支，不帶 Electron。
    給的是 main.js 的：pages（createPages 的）、find(name)（已啟用的那個擴充）、enabled()（全部已啟用的）、win、pickDir(title)（選資料夾的視窗）；
    齒輪「擴充…」的清單（D222）用的：dir()（擴充頁的擴充資料夾）、enabledMap()／setEnabledMap(map)（設定檔記的啟用了哪些）、scan()（讀資料夾）、sys；
-   安裝（D223）用的：appVersion（這版 daybook 的版本號）、pickExtDir(parent, title)（選要裝的擴充資料夾的視窗，取消回 null）。
+   安裝（D223）用的：appVersion（這版 daybook 的版本號，建立新的擴充頁也用，D225）、pickExtDir(parent, title)（選要裝的擴充資料夾的視窗，取消回 null）。
    回 serve（extpage: 網址）、PAGE_HOOKS（開視窗時掛） */
 function setupIpc({ pages, find, enabled, win, pickDir, dir, enabledMap, setEnabledMap, scan: scanAll, sys, appVersion, pickExtDir }) {
   const { ipcMain } = require('electron');
@@ -326,6 +338,17 @@ function setupIpc({ pages, find, enabled, win, pickDir, dir, enabledMap, setEnab
     fs.cpSync(src, path.join(dir(), m.name), { recursive: true });
     return { name: m.name, ...extList() };
   });
+  /* 建立新的擴充頁（D225，使用者選的：直接建在擴充頁的資料夾、先未啟用；骨架最小可跑＋給 agent 的說明檔）：
+     name 照 package.json 的規矩（英文小寫、數字、-），也是資料夾名稱；已經有同名的（name 一樣，或那個資料夾已經有東西）不建、不換。
+     回清單＋name＋建在哪（made，畫面寫給使用者看，叫 agent 在那裡改） */
+  ipcMain.handle('pageExt:new', (_, name) => {
+    const n = typeof name === 'string' ? name.trim() : '';
+    if (!PAGE_ID_RE.test(n)) throw new Error(L('name 只能用英文小寫、數字、-'));
+    const to = path.join(dir(), n);
+    if (fs.existsSync(to) || scanAll().some(e => e.name === n)) throw new Error(L('已經有「{name}」了，換一個 name', { name: n }));
+    makeSkeleton(to, n, appVersion);
+    return { name: n, made: to, ...extList() };
+  });
   ipcMain.handle('page:start', (_, name) => pages.start(String(name)));
   ipcMain.handle('page:call', (_, name, command, args) => pages.call(String(name), String(command), args));
   // 頁籤列的擴充頁（D221）：已啟用的擴充提供的每一頁；圖示讀成 data: 網址（畫面拿來當遮罩，照頁籤列的顏色畫）
@@ -360,4 +383,4 @@ function setupIpc({ pages, find, enabled, win, pickDir, dir, enabledMap, setEnab
   return { serve, PAGE_HOOKS };
 }
 
-module.exports = { scan, createPages, setupIpc, PAGE_API };
+module.exports = { scan, createPages, setupIpc, makeSkeleton, PAGE_API };
