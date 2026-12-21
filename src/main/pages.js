@@ -81,6 +81,13 @@ function readManifest(dir) {
   return { name: m.name, displayName: m.displayName, version: m.version, range: m.range, pages: m.pages, pageApi: m.pageApi, file, dir };
 }
 
+/* 版本合不合（daybook 的、擴充頁介面的）：不合回原因，合回 null（scan、安裝共用，D223） */
+function incompatible(m, appVersion) {
+  if (!compatible(m.range, appVersion)) return L('要 daybook {range}，現在是 {version}', { range: m.range, version: appVersion });
+  if (!PAGE_API.includes(m.pageApi)) return L('要擴充頁介面 {want}，這版 daybook 認得的是 {have}', { want: m.pageApi, have: joinList(PAGE_API.map(String)) });
+  return null;
+}
+
 /* 資料夾裡的每個擴充，照資料夾名稱排：{ folder, name, displayName, version, range, pages, pageApi, file, dir, state, reason }
    state：enabled 已啟用｜disabled 未啟用（沒啟用過，或改版了要再啟用一次）｜incompatible 版本不合（daybook 的、擴充頁介面的）｜broken 壞掉（reason 寫原因）
    enabled：使用者啟用過的 { 名稱: 版本 }（同格式擴充的 scan） */
@@ -98,14 +105,12 @@ function scan(dir, appVersion, enabled) {
       continue;
     }
     const dup = list.find(o => o !== x && o.state !== 'broken' && o.name === x.name);
+    const why = dup ? null : incompatible(x, appVersion);
     if (dup) {
       x.reason = L('name 跟資料夾「{folder}」的擴充重複', { folder: dup.folder });
-    } else if (!compatible(x.range, appVersion)) {
+    } else if (why) {
       x.state = 'incompatible';
-      x.reason = L('要 daybook {range}，現在是 {version}', { range: x.range, version: appVersion });
-    } else if (!PAGE_API.includes(x.pageApi)) {
-      x.state = 'incompatible';
-      x.reason = L('要擴充頁介面 {want}，這版 daybook 認得的是 {have}', { want: x.pageApi, have: joinList(PAGE_API.map(String)) });
+      x.reason = why;
     } else if (enabled[x.name] === x.version) {
       x.state = 'enabled';
     } else {
@@ -235,10 +240,12 @@ const PAGE_HOOKS = `if (!window.__daybookHooks) {
 
 /* 畫面叫的 handler（main.js 啟動時叫一次）。name 是擴充的 name；Electron 在這裡才 require：parser 測試直接 require 這支，不帶 Electron。
    給的是 main.js 的：pages（createPages 的）、find(name)（已啟用的那個擴充）、enabled()（全部已啟用的）、win、pickDir(title)（選資料夾的視窗）；
-   齒輪「擴充…」的清單（D222）用的：dir()（擴充頁的擴充資料夾）、enabledMap()／setEnabledMap(map)（設定檔記的啟用了哪些）、scan()（讀資料夾）、sys。
+   齒輪「擴充…」的清單（D222）用的：dir()（擴充頁的擴充資料夾）、enabledMap()／setEnabledMap(map)（設定檔記的啟用了哪些）、scan()（讀資料夾）、sys；
+   安裝（D223）用的：appVersion（這版 daybook 的版本號）、pickExtDir(parent, title)（選要裝的擴充資料夾的視窗，取消回 null）。
    回 serve（extpage: 網址）、PAGE_HOOKS（開視窗時掛） */
-function setupIpc({ pages, find, enabled, win, pickDir, dir, enabledMap, setEnabledMap, scan: scanAll, sys }) {
+function setupIpc({ pages, find, enabled, win, pickDir, dir, enabledMap, setEnabledMap, scan: scanAll, sys, appVersion, pickExtDir }) {
   const { ipcMain } = require('electron');
+  const crypto = require('crypto');
   const { mimeOf } = require('./md-view.js');
   /* 齒輪「擴充…」的清單（D222，照格式擴充的「管理擴充…」：D055、D081、D085）：資料夾和裡面的每個擴充（每次重讀，不用重開） */
   const extList = () => ({
@@ -274,6 +281,50 @@ function setupIpc({ pages, find, enabled, win, pickDir, dir, enabledMap, setEnab
       setEnabledMap(map);
     }
     return extList();
+  });
+  /* 安裝（D223，使用者選的：選資料夾、同名先問一次再換、裝好先未啟用）：
+     選擴充的資料夾 → 照 scan 的規矩檢查（壞掉、版本不合都不裝，寫原因）→ 整個複製進擴充頁的資料夾，資料夾名稱用 name（只有英文小寫、數字、-）。
+     已經有同名的（name 一樣，或那個資料夾已經有東西）：先回 { conflict, token } 給畫面問，按「確定換掉」再帶 token 叫一次才換：
+     舊的後台先關、資料夾整個丟資源回收筒（存的東西在 page-extension-data，不動）。裝好的一律未啟用，換掉的原本啟用著也一樣（要再看一次提醒）。
+     沒給 token：跳選資料夾的視窗，取消回 null。裝好回清單＋name */
+  let pending = null;   // 問著要不要換的那一次 { token, src }
+  const checkSrc = src => {
+    const rel = path.relative(path.resolve(dir()), path.resolve(src));
+    if (!rel || (rel.split(path.sep)[0] !== '..' && !path.isAbsolute(rel))) throw new Error(L('這個資料夾已經在擴充頁的資料夾裡了，不用再裝'));
+    let m;
+    try { m = readManifest(src); } catch (e) { throw new Error(L('這個資料夾裝不了：{why}', { why: e.message })); }
+    const why = incompatible(m, appVersion);
+    if (why) throw new Error(L('「{name}」裝不了：{why}', { name: m.displayName, why }));
+    return m;
+  };
+  ipcMain.handle('pageExt:install', async (_, token) => {
+    let src;
+    if (token) {
+      if (!pending || pending.token !== token) throw new Error(L('這次安裝已經不能用了，再按一次「安裝…」'));
+      src = pending.src;
+    } else {
+      src = await pickExtDir(win(), L('選擴充頁的資料夾（裡面有 package.json）'));
+      if (!src) { pending = null; return null; }
+    }
+    pending = null;
+    const m = checkSrc(src);   // 確定換掉時再檢查一次：問的時候資料夾可能又改了
+    const old = scanAll().filter(e => e.name === m.name || e.folder === m.name);
+    if (old.length && !token) {
+      pending = { token: crypto.randomUUID(), src };
+      return { token: pending.token, conflict: { name: m.displayName, version: m.version, old: old[0].displayName, oldVersion: old[0].version } };
+    }
+    for (const e of old) {
+      if (e.state !== 'broken') pages.stop(e.name);   // 後台先關（同刪除）
+      await sys.trash(path.join(dir(), e.folder));
+    }
+    const map = { ...enabledMap() };
+    if (map[m.name]) {
+      delete map[m.name];
+      setEnabledMap(map);
+    }
+    fs.mkdirSync(dir(), { recursive: true });
+    fs.cpSync(src, path.join(dir(), m.name), { recursive: true });
+    return { name: m.name, ...extList() };
   });
   ipcMain.handle('page:start', (_, name) => pages.start(String(name)));
   ipcMain.handle('page:call', (_, name, command, args) => pages.call(String(name), String(command), args));

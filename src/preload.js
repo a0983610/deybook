@@ -133,6 +133,9 @@ contextBridge.exposeInMainWorld('daybook', {
   pageExtList: () => ipcRenderer.invoke('pageExt:list'),
   enablePageExt: (name, on) => ipcRenderer.invoke('pageExt:enable', name, on),
   deletePageExt: folder => ipcRenderer.invoke('pageExt:delete', folder),
+  // 安裝（D223）：沒給 token 跳選資料夾的視窗；回 null（取消）、{ token, conflict: { name, version, old, oldVersion } }（同名的，要問）、
+  // 裝好的 { name, dir, exts }；問過要換的再帶 token 叫一次
+  installPageExt: token => ipcRenderer.invoke('pageExt:install', token || null),
   // 請 AI 寫擴充（見 開發筆記 D056、D079）：kind 是 'import'｜'export'；site 是 'gemini'｜'chatgpt'；
   // aiTry 回 { kind, stage, errors } 或預覽（帶 token），選檔取消回 null
   aiPrompt: kind => ipcRenderer.invoke('ai:prompt', kind),

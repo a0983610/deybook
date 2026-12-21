@@ -1,12 +1,12 @@
 {
   "name": "daybook-example-git",
-  "displayName": "範例：Git 分支圖",
-  "version": "1.0.0",
+  "displayName": "範例：Git 版本圖",
+  "version": "1.1.0",
   "main": "index.js",
   "engines": { "daybook": "^1.104.0", "daybookPage": 1 },
   "contributes": {
     "pages": [
-      { "id": "graph", "label": "Git 分支圖", "page": "page.html", "icon": "icon.svg" }
+      { "id": "graph", "label": "Git 版本圖", "page": "page.html", "icon": "icon.svg" }
     ]
   }
 }

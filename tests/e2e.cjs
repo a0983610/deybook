@@ -6414,24 +6414,28 @@ async function run(tmpRoot) {
     await app12.close();
   }
 
-  // E165：擴充頁的後台（見 開發筆記 D219）——--user-data 另開一個，page-extensions\ 放一個擴充頁的擴充（D222；後台把自己的 pid 寫進 dataDir）：
-  // 齒輪「擴充…」列出它、啟用前的提醒；「格式」頁的擴充清單不列它；啟用了也還沒開後台，第一次叫才開；叫指令、後台送的事件；停用就關、再叫回錯；
-  // 重新啟用再叫開新的；正常關掉 daybook，後台也關
+  // E165：擴充頁的後台（見 開發筆記 D219）——--user-data 另開一個，暫存區放一個擴充頁的擴充（後台把自己的 pid 寫進 dataDir），用齒輪「擴充…」的「安裝…」裝進
+  // page-extensions\（D222、D223；測試帶 --pick-page-ext）：壞掉的不裝；裝好的未啟用；「格式」頁的擴充清單不列它；啟用前的提醒；
+  // 啟用了也還沒開後台，第一次叫才開；叫指令、後台送的事件；停用就關、再叫回錯；重新啟用再叫開新的；正常關掉 daybook，後台也關
   const ud165 = path.join(tmpRoot, 'profile165'), data165 = path.join(tmpRoot, 'data165');
-  const ext165 = path.join(ud165, 'page-extensions', 'e2e-page');
+  const ext165 = path.join(ud165, 'page-extensions', 'e2e-page');   // 裝好的位置
+  const src165 = path.join(tmpRoot, 'src165', 'e2e-page');   // 「安裝…」選的資料夾
+  const appV165 = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+  const pkg165 = (version, more = {}) => JSON.stringify({ name: 'e2e-page', displayName: 'E2E 擴充頁', version,
+    engines: { daybook: '^' + appV165, daybookPage: 1 }, contributes: { pages: [{ id: 'main', label: 'E2E 頁', page: 'page.html' }] }, ...more });
+  const ver165 = dir => JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version;
   fs.mkdirSync(data165);
-  fs.mkdirSync(ext165, { recursive: true });
+  fs.mkdirSync(ud165);
+  fs.mkdirSync(src165, { recursive: true });
   fs.writeFileSync(path.join(ud165, 'settings.json'), JSON.stringify({ dataDir: data165 }));
-  fs.writeFileSync(path.join(ext165, 'package.json'), JSON.stringify({ name: 'e2e-page', displayName: 'E2E 擴充頁', version: '1.0.0',
-    engines: { daybook: '^' + JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version, daybookPage: 1 },
-    contributes: { pages: [{ id: 'main', label: 'E2E 頁', page: 'page.html' }] } }));
-  fs.writeFileSync(path.join(ext165, 'index.js'), `const fs = require('fs'), path = require('path');
+  fs.writeFileSync(path.join(src165, 'package.json'), pkg165('1.0.0'));
+  fs.writeFileSync(path.join(src165, 'index.js'), `const fs = require('fs'), path = require('path');
 module.exports = {
   activate(ctx) { fs.writeFileSync(path.join(ctx.dataDir, 'pid.txt'), String(process.pid)); },
   commands: { echo: a => a, push(a, ctx) { ctx.post('pushed', a); return 'ok'; }, fn: () => ({ f: () => 1, x: 1 }) },
 };`);
   // E166 的畫面：一載入就叫 echo、收 pushed、onExit；鈕叫 push、pickFolder、toast；兩個連到外面的連結（一個 target=_blank）
-  fs.writeFileSync(path.join(ext165, 'page.html'), `<!doctype html><meta charset="utf-8"><title>E2E</title>
+  fs.writeFileSync(path.join(src165, 'page.html'), `<!doctype html><meta charset="utf-8"><title>E2E</title>
 <script src="/_daybook/page.js"></script>
 <p id="out"></p><p id="ev"></p><p id="picked"></p><p id="exit"></p>
 <button id="push">push</button><button id="pick">pick</button><button id="hi">hi</button>
@@ -6451,10 +6455,11 @@ $('hi').onclick = () => daybook.toast('哈囉 E166');
   const picked165 = path.join(tmpRoot, 'picked165'), open165 = path.join(tmpRoot, 'open165.log'), trash165 = path.join(tmpRoot, 'trash165');
   fs.mkdirSync(picked165);
   fs.mkdirSync(trash165);   // --trash-dir 搬進去的地方要先在（同 E58）
-  const app165 = await launch(pw, ['--user-data', ud165, '--pick-page-dir', picked165, '--open-log', open165, '--trash-dir', trash165]);
-  let pidA = null, pidB = null, pidC = null, pidD = null;
+  const app165 = await launch(pw, ['--user-data', ud165, '--pick-page-dir', picked165, '--open-log', open165, '--trash-dir', trash165, '--pick-page-ext', src165]);
+  let pidA = null, pidB = null, pidC = null, pidD = null, pidE = null, pidF = null;
   try {
     const w = app165.page;
+    const toast165 = () => w.textContent('#toast').catch(() => '');
     const row = '#pageExtTable tr[data-ext="e2e-page"]';
     const state = () => w.$eval(row + ' .extState', e => e.dataset.state).catch(() => null);
     const call = (cmd, args) => w.evaluate(([c, a]) => window.daybook.pageCall('e2e-page', c, a).then(v => ({ v }), e => ({ e: e.message })), [cmd, args]);
@@ -6473,6 +6478,17 @@ $('hi').onclick = () => daybook.toast('哈囉 E166');
     await waitFor(async () => !(await w.isVisible('#fmt')));
     await viaSettings(w, '#extBtn');
     await waitFor(() => w.isVisible('#pageExtList'));
+    ok('E165 還沒裝：齒輪「擴充…」的清單寫還沒有裝擴充頁', await w.isVisible('#pageExtNone') && (await w.$$(row)).length === 0);
+    // 「安裝…」（D223）：選的資料夾壞掉（沒寫 engines.daybookPage）→ 不裝、寫原因
+    fs.writeFileSync(path.join(src165, 'package.json'), pkg165('1.0.0', { engines: { daybook: '^' + appV165 } }));
+    await w.click('#pageExtInstall');
+    ok('E165 安裝壞掉的資料夾：不裝，提示寫原因', await waitFor(async () => (await toast165()).includes('這個資料夾裝不了：package.json 要寫 engines.daybookPage'))
+      && !fs.existsSync(ext165) && (await w.$$(row)).length === 0, await toast165());
+    fs.writeFileSync(path.join(src165, 'package.json'), pkg165('1.0.0'));
+    await w.click('#pageExtInstall');
+    ok('E165 安裝：整個資料夾複製進 page-extensions\\e2e-page（照 name），列成未啟用、游標在「啟用」上，提示按「啟用」才會用',
+      await waitFor(async () => (await state()) === 'disabled') && ['package.json', 'index.js', 'page.html'].every(f => fs.existsSync(path.join(ext165, f)))
+      && (await w.evaluate(() => document.activeElement.dataset.act)) === 'ask' && (await toast165()).includes('已安裝「E2E 擴充頁」：按「啟用」才會用'), await toast165());
     const text = await w.textContent(row);
     ok('E165 齒輪「擴充…」的清單列出擴充頁的擴充、未啟用；資料夾是 page-extensions（D222）', text.includes('E2E 擴充頁 1.0.0') && text.includes('擴充頁：E2E 頁') && (await state()) === 'disabled'
       && (await w.textContent('#fPageExt')) === path.join(ud165, 'page-extensions') && (await w.textContent('#pageExtList h2')) === '擴充', text);
@@ -6600,78 +6616,174 @@ $('hi').onclick = () => daybook.toast('哈囉 E166');
       await waitFor(async () => (await w.$$(row)).length === 0 && (await w.$$(tab)).length === 0 && (await w.$$('#extPane iframe')).length === 0 && (await view()) === null)
       && fs.existsSync(path.join(trash165, 'e2e-page', 'page.html')) && !fs.existsSync(ext165) && await waitFor(() => !alive165(pidD), 5000)
       && same(settings165().pageExtensions, {}), JSON.stringify([fs.existsSync(ext165), settings165()]));
-    // 放回來、啟用、點開，接著驗正常關掉
-    fs.cpSync(path.join(trash165, 'e2e-page'), ext165, { recursive: true });
-    await w.keyboard.press('Escape');
-    await viaSettings(w, '#extBtn');
-    await waitFor(async () => (await w.$$(row)).length === 1);
+    fs.rmSync(path.join(trash165, 'e2e-page'), { recursive: true });   // 等一下換掉時舊的也搬進來，同名的搬不進去
+    // 再裝一次（D223）：同一個資料夾按「安裝…」裝回來、啟用、點開
+    await w.click('#pageExtInstall');
+    await waitFor(async () => (await state()) === 'disabled');
     await w.click(row + ' [data-act="ask"]');
     await w.click(row + ' [data-act="on"]');
     await w.keyboard.press('Escape');
     await waitFor(async () => (await w.$$(tab)).length === 1);
     await w.click(tab);
-    pidD = await waitFor(() => { const p = pid165(); return p && p !== pidC && alive165(p) ? p : null; });
+    pidE = await waitFor(() => { const p = pid165(); return p && p !== pidD && alive165(p) ? p : null; });
+    // 同名的（D223）：資料夾的版本改成 1.0.1 再按「安裝…」→ 先問；取消什麼都不動；確定換掉才換
+    fs.writeFileSync(path.join(src165, 'package.json'), pkg165('1.0.1'));
+    await viaSettings(w, '#extBtn');
+    await waitFor(() => w.isVisible('#pageExtList'));
+    await w.click('#pageExtInstall');
+    const ask166 = await waitFor(async () => ((await w.isVisible('#pageExtReplace')) ? w.textContent('#pageExtReplace') : null));
+    ok('E166 安裝同名的：先問（寫舊的、新的版本），游標在「確定換掉」上；還沒動',
+      (ask166 || '').includes('已經裝了「E2E 擴充頁」1.0.0，換成「E2E 擴充頁」1.0.1') && (await w.evaluate(() => document.activeElement.dataset.act)) === 'replace'
+      && ver165(ext165) === '1.0.0' && alive165(pidE), ask166);
+    await w.click('#pageExtReplace [data-act="replaceCancel"]');
+    ok('E166 取消：那塊收起來；還是 1.0.0、啟用著、頁籤和後台都在', !(await w.isVisible('#pageExtReplace')) && ver165(ext165) === '1.0.0'
+      && (await state()) === 'enabled' && (await w.$$(tab)).length === 1 && alive165(pidE));
+    await w.click('#pageExtInstall');
+    await waitFor(() => w.isVisible('#pageExtReplace'));
+    await w.click('#pageExtReplace [data-act="replace"]');
+    ok('E166 確定換掉：舊的資料夾搬進資源回收筒、裝成 1.0.1、未啟用（設定檔不記了）；舊的後台關掉、頁籤拿掉',
+      await waitFor(async () => (await state()) === 'disabled' && (await w.$$(tab)).length === 0 && (await w.$$('#extPane iframe')).length === 0)
+      && ver165(ext165) === '1.0.1' && ver165(path.join(trash165, 'e2e-page')) === '1.0.0' && same(settings165().pageExtensions, {})
+      && !(await w.isVisible('#pageExtReplace')) && await waitFor(() => !alive165(pidE), 5000), JSON.stringify(settings165()));
+    // 啟用、點開，接著驗正常關掉
+    await w.click(row + ' [data-act="ask"]');
+    await w.click(row + ' [data-act="on"]');
+    await w.keyboard.press('Escape');
+    await waitFor(async () => (await w.$$(tab)).length === 1);
+    await w.click(tab);
+    pidF = await waitFor(() => { const p = pid165(); return p && p !== pidE && alive165(p) ? p : null; });
     await w.evaluate(() => window.close());   // 正常關掉（同 E119）
     await waitFor(() => !alive165(app165.pid), 8000);
-    ok('E165 正常關掉 daybook：後台也關掉', !!pidD && await waitFor(() => !alive165(pidD), 5000), String(pidD));
+    ok('E165 正常關掉 daybook：後台也關掉', !!pidF && await waitFor(() => !alive165(pidF), 5000), String(pidF));
   } finally {
     await app165.close();
-    for (const p of [pidA, pidB, pidC, pidD]) if (p && alive165(p)) process.kill(p);   // 測試壞掉時不留下後台
+    for (const p of [pidA, pidB, pidC, pidD, pidE, pidF]) if (p && alive165(p)) process.kill(p);   // 測試壞掉時不留下後台
   }
 
-  // E167：範例擴充「Git 分支圖」（見 開發筆記 D221）——暫存區造一個遠端（bare）、一份工作資料夾（main、feature 兩個分支）；
-  // 設定檔先記好啟用了範例，--pick-page-dir 指工作資料夾。點頁籤、選資料夾看分支圖；遠端多一個 commit，按「抓取更新」看得到
+  // E167：範例擴充「Git 版本圖」（見 開發筆記 D221、D223）——暫存區造一個遠端（bare）、一份工作資料夾：
+  // main：第一個 commit（推上去）→ feature 分出去一個 → main 一個 → 合併 feature（--no-ff）、標籤 v1；side：從第一個分出去一個（另一個作者、沒合併）。
+  // 用「安裝…」裝範例（--pick-page-ext）、啟用；點頁籤、選資料夾看版本圖；點一列看詳細；全部／目前分支；找 commit；抓取更新；多 230 個 commit 載入更多
   const gitRoot = path.join(tmpRoot, 'git167'), origin167 = path.join(gitRoot, 'origin.git'), work167 = path.join(gitRoot, 'work'), other167 = path.join(gitRoot, 'other');
   const git167 = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=e2e', '-c', 'user.email=e2e@example.com', ...args], { cwd, stdio: 'pipe' }).toString();
+  const commit167 = (file, msg, ...more) => { fs.writeFileSync(path.join(work167, file), file); git167(work167, 'add', '.'); git167(work167, ...more, 'commit', '-m', msg); };
   fs.mkdirSync(gitRoot);
   git167(gitRoot, 'init', '--bare', '-b', 'main', origin167);
   git167(gitRoot, 'clone', origin167, work167);
   git167(work167, 'symbolic-ref', 'HEAD', 'refs/heads/main');   // 空的 clone：不管這台電腦預設的分支名稱，第一個 commit 一律在 main
-  fs.writeFileSync(path.join(work167, 'a.txt'), 'a');
-  git167(work167, 'add', '.');
-  git167(work167, 'commit', '-m', 'E167 第一個 commit');
+  commit167('a.txt', 'E167 第一個 commit');
   git167(work167, 'push', '-u', 'origin', 'main');
+  const first167 = git167(work167, 'rev-parse', 'HEAD').trim();
   git167(work167, 'checkout', '-b', 'feature');
-  fs.writeFileSync(path.join(work167, 'b.txt'), 'b');
+  commit167('b.txt', 'E167 分支上的 commit');
+  git167(work167, 'checkout', 'main');
+  commit167('c.txt', 'E167 main 上的 commit');
+  git167(work167, 'merge', '--no-ff', '-m', 'E167 合併 feature', 'feature');
+  git167(work167, 'tag', 'v1');
+  git167(work167, 'checkout', '-b', 'side', first167);
+  fs.writeFileSync(path.join(work167, 'd.txt'), 'd');
   git167(work167, 'add', '.');
-  git167(work167, 'commit', '-m', 'E167 分支上的 commit');
+  execFileSync('git', ['-c', 'user.name=小華', '-c', 'user.email=hua@example.com', 'commit', '-m', 'E167 side 的 commit'], { cwd: work167, stdio: 'pipe' });
   git167(work167, 'checkout', 'main');
   const EXAMPLE_GIT = path.join(ROOT, 'examples', 'page-extensions', 'daybook-example-git');
   const udG = path.join(tmpRoot, 'profile167'), dataG = path.join(tmpRoot, 'data167');
   fs.mkdirSync(dataG);
-  fs.mkdirSync(path.join(udG, 'page-extensions'), { recursive: true });
-  fs.cpSync(EXAMPLE_GIT, path.join(udG, 'page-extensions', 'daybook-example-git'), { recursive: true });
-  const verG = JSON.parse(fs.readFileSync(path.join(EXAMPLE_GIT, 'package.json'), 'utf8')).version;
-  fs.writeFileSync(path.join(udG, 'settings.json'), JSON.stringify({ dataDir: dataG, pageExtensions: { 'daybook-example-git': verG } }));
-  const appG = await launch(pw, ['--user-data', udG, '--pick-page-dir', work167]);
+  fs.mkdirSync(udG);
+  fs.writeFileSync(path.join(udG, 'settings.json'), JSON.stringify({ dataDir: dataG }));
+  const appG = await launch(pw, ['--user-data', udG, '--pick-page-dir', work167, '--pick-page-ext', EXAMPLE_GIT]);
   try {
     const w = appG.page;
     const tabG = '#activity > [data-tab="x_daybook-example-git_graph"]';
+    const rowG = '#pageExtTable tr[data-ext="daybook-example-git"]';
     const page = sel => w.frameLocator('#extPane iframe.on').locator(sel);
     const text = sel => page(sel).textContent({ timeout: 500 }).catch(() => '');
+    const fr = () => w.frames().find(f => f.url().startsWith('extpage://daybook-example-git/'));
+    const rows = (box = '#rows') => fr().evaluate(b => [...document.querySelectorAll(b + ' .row[data-h]')].map(r => r.querySelector('.what').lastChild.textContent), box);
+    await waitFor(async () => (await w.$$('#cards .card, #cards .empty')).length > 0, 8000);
+    await viaSettings(w, '#extBtn');
+    await waitFor(() => w.isVisible('#pageExtList'));
+    await w.click('#pageExtInstall');
+    ok('E167 「安裝…」選範例的資料夾：裝進 page-extensions、未啟用', await waitFor(async () => (await w.$eval(rowG + ' .extState', e => e.dataset.state).catch(() => null)) === 'disabled')
+      && fs.existsSync(path.join(udG, 'page-extensions', 'daybook-example-git', 'page.html')));
+    await w.click(rowG + ' [data-act="ask"]');
+    await w.click(rowG + ' [data-act="on"]');
+    await w.keyboard.press('Escape');
     await waitFor(async () => (await w.$$(tabG)).length === 1, 8000);
     const icon = await w.$eval(tabG, b => b.firstChild.style.getPropertyValue('--icon'));
-    ok('E167 範例啟用著：頁籤列有「Git 分支圖」，圖示是範例的 icon.svg（不是預設的）',
-      (await w.$eval(tabG, b => b.getAttribute('aria-label'))) === 'Git 分支圖' && icon.includes(fs.readFileSync(path.join(EXAMPLE_GIT, 'icon.svg')).toString('base64')), icon.slice(0, 60));
+    ok('E167 啟用了：頁籤列有「Git 版本圖」，圖示是範例的 icon.svg（不是預設的）',
+      (await w.$eval(tabG, b => b.getAttribute('aria-label'))) === 'Git 版本圖' && icon.includes(fs.readFileSync(path.join(EXAMPLE_GIT, 'icon.svg')).toString('base64')), icon.slice(0, 60));
     await w.click(tabG);
-    ok('E167 點開：還沒選資料夾、「抓取更新」不能按', await waitFor(async () => (await text('#repo')) === '還沒選資料夾') && await page('#fetch').isDisabled());
+    ok('E167 點開：還沒選資料夾、「抓取更新」和找的框不能用', await waitFor(async () => (await text('#repo')) === '還沒選資料夾') && await page('#fetch').isDisabled() && await page('#q').isDisabled());
     await page('#pick').click();
-    const g1 = await waitFor(async () => { const t = await text('#graph'); return t.includes('E167 分支上的 commit') ? t : null; }, 8000);
-    ok('E167 選了資料夾：畫出全部分支的分支圖（main、feature、origin/main），寫目前在哪個分支；記在擴充自己的資料夾',
-      !!g1 && g1.includes('E167 第一個 commit') && g1.includes('feature') && g1.includes('origin/main') && g1.includes('*')
-      && (await text('#repo')).includes('（目前在 main）') && !(await page('#fetch').isDisabled())
+    const g1 = await waitFor(async () => { const r = await rows().catch(() => []); return r.length === 5 ? r : null; }, 8000);
+    const look = await fr().evaluate(() => {
+      const rs = [...document.querySelectorAll('#rows .row[data-h]')];
+      const refs = k => [...document.querySelectorAll('#rows .ref.' + k)].map(e => e.textContent);
+      return {
+        nodes: document.querySelectorAll('#rows circle.node').length,
+        colors: new Set([...document.querySelectorAll('#rows svg path')].map(p => p.getAttribute('stroke'))).size,
+        merge: rs.filter(r => r.classList.contains('merge')).map(r => r.querySelector('.what').lastChild.textContent),
+        head: refs('head'), branch: refs('branch'), remote: refs('remote'), tag: refs('tag'),
+        branchText: document.getElementById('branch').textContent, side: rs.find(r => r.textContent.includes('side 的'))?.querySelector('.who').textContent,
+      };
+    });
+    ok('E167 選了資料夾：全部分支的版本圖，一個 commit 一列、一個圓點；線至少兩種顏色（有分支）；merge 那列；寫目前在 main；記在擴充自己的資料夾',
+      !!g1 && g1.includes('E167 side 的 commit') && g1.includes('E167 第一個 commit') && look.nodes === 5 && look.colors >= 2 && same(look.merge, ['E167 合併 feature'])
+      && look.branchText === '目前在 main' && !(await page('#fetch').isDisabled())
       && JSON.parse(fs.readFileSync(path.join(udG, 'page-extension-data', 'daybook-example-git', 'settings.json'), 'utf8')).repo.replace(/\\/g, '/').toLowerCase() === work167.replace(/\\/g, '/').toLowerCase(),
-      g1);
-    ok('E167 分支名稱上色（.ref）', (await page('#graph .ref').allTextContents()).some(t => t.includes('HEAD -> main')));
+      JSON.stringify([g1, look]));
+    ok('E167 分支、標籤畫成小標：目前所在的 main、分支 feature 和 side、遠端 origin/main、標籤 v1（origin/HEAD 不列）；作者照 commit',
+      same(look.head, ['main']) && same(look.branch.sort(), ['feature', 'side']) && same(look.remote, ['origin/main']) && same(look.tag, ['v1']) && look.side === '小華', JSON.stringify(look));
+    // 線接得對不對：每列的 SVG 數從圓點往下（接 parents）、從上面收進圓點（child 在等它）的線
+    const wires = await fr().evaluate(() => Object.fromEntries([...document.querySelectorAll('#rows .row[data-h]')].map(r => {
+      const cx = r.querySelector('circle.node').getAttribute('cx'), ds = [...r.querySelectorAll('svg path')].map(p => p.getAttribute('d'));
+      const end = new RegExp(`[ LC]${cx} 13$`);   // 線的終點是圓點（直的是 L8 13、彎的是 … 8 13）
+      return [r.querySelector('.what').lastChild.textContent, { down: ds.filter(d => d.startsWith(`M${cx} 13`)).length, into: ds.filter(d => /^M[\d.]+ 0[LC]/.test(d) && end.test(d)).length }];
+    })));
+    ok('E167 線接得對：merge 那列往下兩條（兩個 parent）；第一個 commit 收進三條（feature、main、side 都從它分出去）、往下沒有；side 最新那個沒有線收進來',
+      same(wires['E167 合併 feature'], { down: 2, into: 0 }) && same(wires['E167 第一個 commit'], { down: 0, into: 3 }) && same(wires['E167 side 的 commit'], { down: 1, into: 0 }), JSON.stringify(wires));
+    // 點一列：詳細。merge 跟第一個 parent 比；第一個 commit 跟空的比；點 parent 換成它
+    await page('#rows .row.merge').click();
+    ok('E167 點 merge 那列：下面打開詳細，寫兩個 parent、改了 b.txt（新增，跟第一個 parent 比）',
+      await waitFor(async () => (await text('#dTitle')) === 'E167 合併 feature' && (await page('#dMeta .parent').count()) === 2 && (await text('#dFiles')).includes('b.txt'))
+      && (await text('#dFiles .st')) === 'A' && (await text('#dSum')).includes('改了 1 個檔'), await text('#detail'));
+    await page('#dMeta .parent').first().click();
+    ok('E167 點第一個 parent：詳細換成它（main 上的 commit，改了 c.txt）', await waitFor(async () => (await text('#dTitle')) === 'E167 main 上的 commit' && (await text('#dFiles')).includes('c.txt')), await text('#detail'));
+    await page(`#rows .row[data-h="${first167}"]`).click();
+    ok('E167 點第一個 commit（沒有 parent）：改了 a.txt', await waitFor(async () => (await text('#dTitle')) === 'E167 第一個 commit' && (await text('#dFiles')).includes('a.txt') && (await page('#dMeta .parent').count()) === 0));
+    await w.keyboard.press('Escape');
+    ok('E167 Esc：詳細關掉', await waitFor(async () => !(await page('#detail').isVisible())));
+    // 全部／目前分支：side 沒合併進 main
+    await page('#scopeHead').click();
+    ok('E167 「目前分支」：只列 main 走過來的（沒有 side）', await waitFor(async () => { const r = await rows(); return r.length === 4 && !r.includes('E167 side 的 commit'); }));
+    await page('#scopeAll').click();
+    await waitFor(async () => (await rows()).length === 5);
+    // 找 commit：說明、作者、hash（全部的歷史）；清掉回到版本圖
+    // 等到結果是要的那幾個（上一次找的結果會留到新的出來）
+    const find167 = async (q, want) => { await page('#q').fill(q); return waitFor(async () => { const r = await rows('#hits').catch(() => null); return (await page('#hits').isVisible()) && same(r, want) ? r : null; }); };
+    ok('E167 找「合併」（說明）：只列那一個，版本圖藏起來', !!(await find167('合併', ['E167 合併 feature'])) && !(await page('#rows').isVisible()));
+    ok('E167 找「小華」（作者）', !!(await find167('小華', ['E167 side 的 commit'])), JSON.stringify(await rows('#hits')));
+    ok('E167 找 hash 開頭', !!(await find167(first167.slice(0, 7), ['E167 第一個 commit'])), JSON.stringify(await rows('#hits')));
+    await page('#q').fill('沒有這種字');
+    ok('E167 找不到：寫找不到', await waitFor(async () => (await text('#hits')).includes('找不到「沒有這種字」')));
+    await page('#q').press('Escape');
+    ok('E167 找的框按 Esc：清掉，回到版本圖', await waitFor(async () => (await page('#rows').isVisible()) && !(await page('#hits').isVisible())) && (await page('#q').inputValue()) === '');
     // 遠端多一個 commit（另一份 clone 推上去）：還沒抓之前看不到
     git167(gitRoot, 'clone', origin167, other167);
-    fs.writeFileSync(path.join(other167, 'c.txt'), 'c');
+    fs.writeFileSync(path.join(other167, 'e.txt'), 'e');
     git167(other167, 'add', '.');
     git167(other167, 'commit', '-m', 'E167 遠端的新 commit');
     git167(other167, 'push', 'origin', 'main');
     await page('#fetch').click();
     ok('E167 按「抓取更新」：git fetch 跑完（後台用事件通知）、重畫，看得到遠端的新 commit、寫已抓取更新',
-      await waitFor(async () => (await text('#graph')).includes('E167 遠端的新 commit') && (await text('#msg')) === '已抓取更新', 15000), await text('#graph'));
+      await waitFor(async () => (await rows()).includes('E167 遠端的新 commit') && (await text('#msg')) === '已抓取更新', 15000), JSON.stringify(await rows()));
+    // 載入更多：many 分支多 230 個 commit（fast-import 一次造好），一次給 200 個
+    const many = Array.from({ length: 230 }, (_, i) => `commit refs/heads/many\ncommitter e2e <e2e@example.com> ${2000000000 + i} +0800\ndata ${`many ${i + 1}`.length}\nmany ${i + 1}\n${i ? '' : `from ${first167}\n`}\n`).join('');
+    execFileSync('git', ['fast-import', '--quiet'], { cwd: work167, input: many });
+    await page('#pick').click();
+    ok('E167 commit 很多：先畫 200 個，底下寫還有、有「載入更多」', await waitFor(async () => (await rows()).length === 200 && (await page('#moreBtn').count()) === 1, 8000), String((await rows()).length));
+    await fr().evaluate(() => { const l = document.getElementById('list'); l.scrollTop = l.scrollHeight; });   // 捲到底：「載入更多」那行看得到就載
+    ok('E167 捲到底：載下一批、接著畫完（230＋6 個），每列一個圓點，底下寫到底了', await waitFor(async () => (await rows()).length === 236, 8000)
+      && (await fr().evaluate(() => document.querySelectorAll('#rows circle.node').length)) === 236 && (await text('#more')).includes('到底了，共 236 個 commit'), await text('#more'));
   } finally {
     await appG.close();
   }

@@ -2,67 +2,402 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<title>Git 分支圖</title>
-<!-- daybook 擴充頁的範例：Git 分支圖（寫法見 daybook 的 README〈寫擴充頁〉）。
-     先載入 daybook 給的 page.js，才有 window.daybook；顏色、字型用 daybook 給的 --daybook-* 變數，黑暗模式會跟著換 -->
+<title>Git 版本圖</title>
+<!-- daybook 擴充頁的範例：Git 版本圖（寫法見 daybook 的 README〈寫擴充頁〉）。
+     先載入 daybook 給的 page.js，才有 window.daybook；顏色、字型用 daybook 給的 --daybook-* 變數，黑暗模式會跟著換。
+     後台（index.js）只給 commit 的資料，線怎麼畫在這裡算：每個 commit 一列，左邊一小張 SVG 畫這一列經過的線和圓點 -->
 <script src="/_daybook/page.js"></script>
 <style>
-  html { background: var(--daybook-bg, #fafaf8); color: var(--daybook-text, #1f1f1d); font: 13px var(--daybook-font, sans-serif); }
-  body { display: flex; flex-direction: column; height: 100vh; margin: 0; }
-  header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--daybook-line, #d9d7d0); background: var(--daybook-panel, #f0efeb); }
-  button { padding: 3px 10px; border: 1px solid var(--daybook-line, #d9d7d0); border-radius: 4px; background: var(--daybook-bg, #fff); color: inherit; font: inherit; cursor: pointer; }
+  html { --bg: var(--daybook-bg, #fafaf8); --panel: var(--daybook-panel, #f0efeb); --text: var(--daybook-text, #1f1f1d); --muted: var(--daybook-muted, #6b6a65);
+    --line: var(--daybook-line, #d9d7d0); --accent: var(--daybook-accent, #2f6fd6); --mono: var(--daybook-mono, Consolas, monospace);
+    background: var(--bg); color: var(--text); font: 13px var(--daybook-font, 'Segoe UI', sans-serif); }
+  body { display: flex; flex-direction: column; height: 100vh; margin: 0; overflow: hidden; }
+  button, input { font: inherit; color: inherit; }
+  button { padding: 3px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
   button:disabled { opacity: 0.5; cursor: default; }
-  #repo { flex: 1; overflow: hidden; color: var(--daybook-muted, #6b6a65); text-overflow: ellipsis; white-space: nowrap; }
-  #msg { color: var(--daybook-muted, #6b6a65); }
-  #graph { flex: 1; margin: 0; padding: 8px 12px; overflow: auto; font: var(--daybook-size, 14px) var(--daybook-mono, monospace); line-height: 1.5; }
-  .ref { color: var(--daybook-accent, #2f6fd6); font-weight: bold; }
+
+  /* 上面一條：選資料夾、在哪、全部／目前分支、找、抓取更新 */
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  #where { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 160px; overflow: hidden; }
+  #repo { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+  #branch { flex: none; padding: 1px 8px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); font-weight: 600; }
+  #branch:empty { display: none; }
+  .seg { display: inline-flex; }
+  .seg button { border-radius: 0; }
+  .seg button:first-child { border-radius: 4px 0 0 4px; }
+  .seg button:last-child { border-left: 0; border-radius: 0 4px 4px 0; }
+  .seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #q { width: 240px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); }
+  #q:focus { border-color: var(--accent); outline: none; }
+  #msg { flex-basis: 100%; color: var(--muted); }
+  #msg:empty { display: none; }
+  #msg.err { color: #d1453b; }
+
+  /* commit 一列一個：圖、說明（前面是分支／標籤）、作者、時間、hash */
+  #list { flex: 1; min-height: 0; overflow: auto; outline: none; }
+  .row { display: grid; grid-template-columns: var(--gw, 24px) minmax(0, 1fr) 150px 128px 72px; align-items: center; height: 26px; padding-right: 12px; cursor: default; }
+  .row > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .row:not(.cols):hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+  .row.on { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  .row.cols { position: sticky; top: 0; z-index: 1; border-bottom: 1px solid var(--line); background: var(--bg); color: var(--muted); font-size: 12px; }
+  .row.cols > :first-child { padding-left: 10px; }
+  .row svg { display: block; overflow: visible; }
+  .who, .when { color: var(--muted); }
+  .hash { color: var(--muted); font: 12px var(--mono); }
+  .row.merge .what { color: var(--muted); }
+  /* 分支、標籤：顏色跟那條線一樣；目前所在的實心，遠端的虛線，標籤是方角 */
+  .ref { display: inline-block; margin-right: 5px; padding: 0 7px; border: 1px solid var(--c); border-radius: 9px; background: color-mix(in srgb, var(--c) 16%, transparent);
+    font-size: 11px; line-height: 16px; vertical-align: 1px; }
+  .ref.head { background: var(--c); color: #fff; font-weight: 600; }
+  .ref.remote { border-style: dashed; background: transparent; }
+  .ref.tag { border-radius: 2px; border-color: #c98a00; background: color-mix(in srgb, #c98a00 16%, transparent); }
+  #more { padding: 10px 12px; color: var(--muted); text-align: center; }
+  #more button { margin-left: 6px; }
+  .empty { padding: 40px 20px; color: var(--muted); text-align: center; }
+
+  /* 點一列：下面打開詳細 */
+  #detail { display: flex; flex: none; flex-direction: column; height: 42%; min-height: 140px; border-top: 2px solid var(--line); background: var(--panel); }
+  #detail[hidden] { display: none; }
+  #detail .top { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px 4px; }
+  #dTitle { flex: 1; margin: 0; font-size: 14px; }
+  #dClose { padding: 0 6px; border: 0; background: none; color: var(--muted); font-size: 15px; }
+  #detail .body { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 12px; }
+  #detail dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 4px 0 8px; }
+  #detail dt { color: var(--muted); }
+  #detail dd { margin: 0; overflow-wrap: anywhere; }
+  #detail .full { font: 12px var(--mono); user-select: all; }
+  #detail .parent { margin-right: 6px; padding: 0 6px; font: 12px var(--mono); }
+  #dMsg { margin: 0 0 10px; padding: 8px 10px; border-left: 3px solid var(--line); background: var(--bg); font: 12px/1.6 var(--mono); white-space: pre-wrap; }
+  #dMsg:empty { display: none; }
+  #dSum { margin: 4px 0; color: var(--muted); }
+  #dFiles { width: 100%; border-collapse: collapse; }
+  #dFiles td { padding: 2px 8px 2px 0; white-space: nowrap; }
+  #dFiles td.file { width: 100%; max-width: 0; overflow: hidden; font: 12px var(--mono); text-overflow: ellipsis; }
+  .st { display: inline-block; width: 16px; border-radius: 3px; color: #fff; font: bold 11px/16px var(--mono); text-align: center; }
+  .st.A { background: #2da44e; } .st.M { background: #c98a00; } .st.D { background: #d1453b; } .st.T, .st.X, .st.U { background: var(--muted); }
+  .add { color: #2da44e; } .del { color: #d1453b; }
+  .bar { display: inline-flex; width: 60px; height: 6px; border-radius: 3px; overflow: hidden; background: var(--line); vertical-align: middle; }
+  .bar i { background: #2da44e; } .bar b { background: #d1453b; }
 </style>
 </head>
 <body>
 <header>
   <button id="pick" type="button">選資料夾…</button>
-  <span id="repo">還沒選資料夾</span>
-  <span id="msg"></span>
+  <div id="where"><span id="repo">還沒選資料夾</span><span id="branch"></span></div>
+  <div class="seg" role="group" aria-label="看哪些分支">
+    <button id="scopeAll" type="button" aria-pressed="true" title="全部的分支（含遠端）、標籤">全部分支</button>
+    <button id="scopeHead" type="button" aria-pressed="false" title="只看目前所在的分支走過來的">目前分支</button>
+  </div>
+  <input id="q" type="search" placeholder="找 commit：說明、作者、hash" spellcheck="false" disabled>
   <button id="fetch" type="button" disabled>抓取更新</button>
+  <div id="msg"></div>
 </header>
-<pre id="graph"></pre>
+<div id="list" tabindex="0">
+  <div class="row cols"><span></span><span>說明</span><span>作者</span><span>時間</span><span>Commit</span></div>
+  <div id="rows"></div>
+  <div id="hits" hidden></div>
+  <div id="more"></div>
+</div>
+<section id="detail" hidden>
+  <div class="top"><h2 id="dTitle"></h2><button id="dClose" type="button" title="關掉（Esc）">✕</button></div>
+  <div class="body">
+    <dl id="dMeta"></dl>
+    <pre id="dMsg"></pre>
+    <div id="dSum"></div>
+    <table id="dFiles"></table>
+  </div>
+</section>
 <script>
-  const $ = id => document.getElementById(id);
-  // 畫分支圖：後台給的每一行，分支名稱那段（\x1f 隔開）上色；別人的 commit 訊息一律當文字放，不當 HTML
-  function show(r) {
-    $('repo').textContent = r.repo ? r.repo + (r.head ? `（目前在 ${r.head}）` : '') : '還沒選資料夾';
-    $('repo').title = r.repo || '';
-    $('fetch').disabled = !r.repo;
-    $('graph').replaceChildren(...(r.lines || []).flatMap(line => {
-      const [a, deco, b] = line.split('\x1f');
-      const ref = document.createElement('span');
-      ref.className = 'ref';
-      ref.textContent = deco || '';
-      return [a, ref, b || '', '\n'];
-    }));
+'use strict';
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+// 別人的 commit 訊息、分支名稱一律放 textContent；SVG 只有這裡算出來的數字和顏色
+
+/* ---------- 線怎麼排 ----------
+   lanes 是「往下走的線」：每條等著接某個 commit（它的 child 已經畫過了），帶自己的顏色。照時間從新到舊一個一個放：
+   - 有線在等這個 commit：放在那條線上（顏色照它）；好幾條在等（分支從這裡分出去）：其他的在這一列收進來
+   - 沒有線在等（某個分支最新的那個）：開一條新的線、新的顏色
+   - 往下：第一個 parent 接著用這條線；其他 parent（merge 進來的）已經有線在等就接過去，沒有就開新的
+   載入下一批時接著排（lanes 留著），線才接得上 */
+const COLORS = ['#4c8bf5', '#e5534b', '#2da44e', '#d4a72c', '#a371f7', '#1fb5c4', '#e86fae', '#e0823d'];
+const ROW = 26, LANE = 14, PAD = 8;
+let st = null;   // { lanes, next（下一個顏色）, loaded, more, width }
+const fresh = () => ({ lanes: [], next: 0, loaded: 0, more: false, width: 1 });
+const newColor = () => COLORS[st.next++ % COLORS.length];
+const freeLane = L => { const i = L.indexOf(null); return i < 0 ? L.length : i; };
+function place(c) {
+  const L = st.lanes, before = L.slice();
+  let i = L.findIndex(l => l && l.h === c.h);
+  if (i < 0) { i = freeLane(L); L[i] = { h: c.h, c: newColor() }; }
+  const color = L[i].c;
+  L.forEach((l, j) => { if (j !== i && l && l.h === c.h) L[j] = null; });
+  L[i] = c.p.length ? { h: c.p[0], c: color } : null;
+  const outs = c.p.length ? [i] : [];
+  for (const p of c.p.slice(1)) {
+    let k = L.findIndex(l => l && l.h === p);
+    if (k < 0) { k = freeLane(L); L[k] = { h: p, c: newColor() }; }
+    outs.push(k);
   }
-  async function run(fn) {
-    try { show(await fn()); return true; } catch (e) { $('msg').textContent = e.message; return false; }
+  while (L.length && !L[L.length - 1]) L.pop();
+  const after = L.slice();
+  st.width = Math.max(st.width, before.length, after.length, i + 1);
+  return { i, color, before, after, outs };
+}
+const X = j => PAD + j * LANE;
+const seg = (x1, y1, x2, y2, c) => `<path d="M${x1} ${y1}${x1 === x2 ? `L${x2} ${y2}` : `C${x1} ${(y1 + y2) / 2} ${x2} ${(y1 + y2) / 2} ${x2} ${y2}`}" stroke="${c}"/>`;
+function graphSvg(c, g) {
+  const mid = ROW / 2, w = X(Math.max(g.before.length, g.after.length, g.i + 1)) + PAD;
+  let s = '';
+  g.before.forEach((l, j) => {
+    if (!l) return;
+    s += l.h === c.h ? seg(X(j), 0, X(g.i), mid, l.c) : seg(X(j), 0, X(j), ROW, l.c);   // 收進這個 commit／穿過去
+  });
+  for (const k of g.outs) s += seg(X(g.i), mid, X(k), ROW, g.after[k].c);   // 往它的 parents
+  const head = c.refs.some(r => r === 'HEAD' || r.startsWith('HEAD -> '));
+  if (head) s += `<circle cx="${X(g.i)}" cy="${mid}" r="7.5" fill="none" stroke="${g.color}" stroke-width="1.5"/>`;
+  s += c.p.length > 1
+    ? `<circle class="node" cx="${X(g.i)}" cy="${mid}" r="4" fill="var(--bg)" stroke="${g.color}" stroke-width="2"/>`   // merge：空心
+    : `<circle class="node" cx="${X(g.i)}" cy="${mid}" r="4.5" fill="${g.color}" stroke="var(--bg)" stroke-width="1.5"/>`;
+  return `<svg width="${w}" height="${ROW}" fill="none" stroke-width="2" stroke-linecap="round">${s}</svg>`;
+}
+
+/* ---------- 一列 ---------- */
+let remotes = [];
+const pad2 = n => String(n).padStart(2, '0');
+const when = t => { const d = new Date(t * 1000); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+function refPills(c, color) {
+  return c.refs.flatMap(raw => {
+    let text = raw, kind = 'branch', title = '分支';
+    if (raw === 'HEAD') { kind = 'head'; title = '目前在這（沒有分支）'; }
+    else if (raw.startsWith('HEAD -> ')) { kind = 'head'; text = raw.slice(8); title = '目前所在的分支'; }
+    else if (raw.startsWith('tag: ')) { kind = 'tag'; text = raw.slice(5); title = '標籤'; }
+    else if (remotes.some(r => raw.startsWith(r + '/'))) {
+      if (raw.endsWith('/HEAD')) return [];   // 遠端的預設分支，跟 origin/main 重複
+      kind = 'remote'; title = '遠端的分支';
+    }
+    const p = el('span', 'ref ' + kind, text);
+    p.style.setProperty('--c', color);
+    p.title = title;
+    return [p];
+  });
+}
+function rowOf(c, svg, color) {
+  const r = el('div', 'row' + (c.p.length > 1 ? ' merge' : ''));
+  r.dataset.h = c.h;
+  const g = el('span', 'g');
+  g.innerHTML = svg;
+  const what = el('span', 'what');
+  what.append(...refPills(c, color), c.s);
+  what.title = c.s;
+  const who = el('span', 'who', c.an);
+  who.title = `${c.an} <${c.ae}>`;
+  r.append(g, what, who, el('span', 'when', when(c.at)), el('span', 'hash', c.h.slice(0, 7)));
+  return r;
+}
+
+/* ---------- 載入、畫 ---------- */
+let all = localStorage.getItem('scope') !== 'head';   // 全部分支／目前分支，記在這個擴充自己的 localStorage
+let busy = false, picked = null;   // picked：點選的那一列（hash）
+const msg = (t, err) => { $('msg').textContent = t || ''; $('msg').classList.toggle('err', !!err); };
+function setScope(v) {
+  all = v;
+  localStorage.setItem('scope', v ? 'all' : 'head');
+  $('scopeAll').setAttribute('aria-pressed', String(v));
+  $('scopeHead').setAttribute('aria-pressed', String(!v));
+}
+function addCommits(list) {
+  const frag = document.createDocumentFragment();
+  for (const c of list) { const g = place(c); frag.append(rowOf(c, graphSvg(c, g), g.color)); }
+  $('rows').append(frag);
+  st.loaded += list.length;
+  if ($('hits').hidden) $('list').style.setProperty('--gw', Math.min(X(st.width) + PAD, 320) + 'px');
+}
+function moreLine() {
+  const m = $('more');
+  if (!$('hits').hidden) return;
+  m.replaceChildren();
+  if (!st || !st.loaded) return;
+  if (busy) { m.textContent = '載入中…'; return; }
+  if (!st.more) { m.textContent = `到底了，共 ${st.loaded} 個 commit`; return; }
+  const b = el('button', null, '載入更多');
+  b.type = 'button';
+  b.id = 'moreBtn';
+  b.onclick = loadMore;
+  m.append(`已載入 ${st.loaded} 個，捲到底會再載入`, b);
+}
+function show(r) {
+  st = fresh();
+  remotes = r.remotes || [];
+  $('rows').replaceChildren();
+  closeDetail();
+  $('repo').textContent = r.repo || '還沒選資料夾';
+  $('repo').title = r.repo || '';
+  $('branch').textContent = !r.repo || !r.head ? '' : r.detached ? `HEAD 在 ${r.head}（沒有分支）` : `目前在 ${r.head}`;
+  $('fetch').disabled = !r.repo;
+  $('q').disabled = !r.repo;
+  if (!r.repo) { $('rows').append(el('div', 'empty', '按「選資料夾…」選一個 Git 的資料夾，這裡會畫出它的版本圖')); moreLine(); return; }
+  if (!r.commits.length) $('rows').append(el('div', 'empty', all ? '這個資料夾還沒有 commit' : '目前的分支還沒有 commit'));
+  addCommits(r.commits);
+  st.more = r.more;
+  moreLine();
+}
+const friendly = e => (/not a git repository/i.test(e.message) ? '這個資料夾不是 Git 的資料夾' : e.message);
+async function reload(fn) {
+  busy = true;
+  try { show(await fn()); msg(''); return true; } catch (e) { msg(friendly(e), true); return false; } finally { busy = false; moreLine(); }
+}
+async function loadMore() {
+  if (busy || !st || !st.more || !$('hits').hidden) return;   // 找 commit 時版本圖藏著，「載入更多」那行跑到上面也不載
+  busy = true;
+  moreLine();
+  try {
+    const r = await daybook.call('more', { all, skip: st.loaded });
+    addCommits(r.commits);
+    st.more = r.more;
+  } catch (e) { msg(e.message, true); } finally { busy = false; moreLine(); }
+}
+// 捲到底（「載入更多」那行看得到）就載下一批
+new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) loadMore(); }, { root: $('list') }).observe($('more'));
+
+/* ---------- 找 commit：後台照說明、作者、hash 找（全部的歷史，不只載入的）；結果另外一張，清掉回到版本圖 ---------- */
+let findSeq = 0, findTimer = null;
+async function find() {
+  const q = $('q').value.trim(), seq = ++findSeq;
+  if (!q) {
+    if (!$('hits').hidden) msg('');
+    $('hits').hidden = true;
+    $('rows').hidden = false;
+    if (st) $('list').style.setProperty('--gw', Math.min(X(st.width) + PAD, 320) + 'px');
+    moreLine();
+    return;
   }
-  $('pick').addEventListener('click', async () => {
-    const dir = await daybook.pickFolder('選一個 Git 的資料夾');
-    if (!dir) return;
-    $('msg').textContent = '';
-    run(() => daybook.call('setRepo', { repo: dir }));
+  try {
+    const list = await daybook.call('find', { q, all });
+    if (seq !== findSeq) return;   // 又打了字
+    $('rows').hidden = true;
+    $('hits').hidden = false;
+    $('more').replaceChildren();
+    $('hits').replaceChildren(...list.map(c => rowOf(c, `<svg width="${X(0) + PAD}" height="${ROW}"><circle class="node" cx="${X(0)}" cy="${ROW / 2}" r="4.5" fill="var(--accent)"/></svg>`, 'var(--accent)')));
+    if (!list.length) $('hits').append(el('div', 'empty', `找不到「${q}」`));
+    msg(list.length ? `找到 ${list.length} 個${list.length >= 300 ? '（最多列 300 個）' : ''}，清掉回到版本圖` : '');
+    $('list').style.setProperty('--gw', X(0) + PAD + 'px');
+  } catch (e) { if (seq === findSeq) msg(e.message, true); }
+}
+$('q').addEventListener('input', () => { clearTimeout(findTimer); findTimer = setTimeout(find, 250); });
+$('q').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { clearTimeout(findTimer); find(); }
+  if (e.key === 'Escape' && $('q').value) { e.stopPropagation(); $('q').value = ''; find(); }
+});
+
+/* ---------- 點一列：下面打開詳細（後台跑 git show、git diff --numstat） ---------- */
+const shown = () => ($('hits').hidden ? $('rows') : $('hits'));
+function mark(h) {
+  for (const r of document.querySelectorAll('.row.on')) r.classList.remove('on');
+  const r = shown().querySelector(`.row[data-h="${h}"]`);
+  if (r) { r.classList.add('on'); r.scrollIntoView({ block: 'nearest' }); }
+}
+async function openDetail(h) {
+  picked = h;
+  mark(h);
+  let d;
+  try { d = await daybook.call('detail', { hash: h }); } catch (e) { msg(e.message, true); return; }
+  if (picked !== h) return;
+  const [title, ...rest] = d.message.split('\n');
+  $('dTitle').textContent = title;
+  const meta = [['Commit', el('span', 'full', d.h)]];
+  if (d.p.length) {
+    const ps = el('span');
+    for (const p of d.p) {
+      const b = el('button', 'parent', p.slice(0, 7));
+      b.type = 'button';
+      b.title = '看這個 parent';
+      b.onclick = () => openDetail(p);
+      ps.append(b);
+    }
+    meta.push([d.p.length > 1 ? 'Parents（merge）' : 'Parent', ps]);
+  }
+  meta.push(['作者', `${d.an} <${d.ae}>　${when(d.at)}`]);
+  if (d.cn !== d.an || d.ct !== d.at) meta.push(['提交', `${d.cn} <${d.ce}>　${when(d.ct)}`]);
+  $('dMeta').replaceChildren(...meta.flatMap(([k, v]) => { const dd = el('dd'); dd.append(v); return [el('dt', null, k), dd]; }));
+  $('dMsg').textContent = rest.join('\n').trim();
+  const add = d.files.reduce((n, f) => n + (f.add || 0), 0), del = d.files.reduce((n, f) => n + (f.del || 0), 0);
+  $('dSum').textContent = d.files.length ? `改了 ${d.files.length} 個檔，+${add} −${del}${d.p.length > 1 ? '（跟第一個 parent 比）' : ''}` : '沒有改到檔案';
+  const most = Math.max(1, ...d.files.map(f => (f.add || 0) + (f.del || 0)));
+  $('dFiles').replaceChildren(...d.files.map(f => {
+    const tr = el('tr');
+    const s = el('span', 'st ' + f.status, f.status);
+    s.title = { A: '新增', M: '修改', D: '刪除' }[f.status] || f.status;
+    const n = el('td');
+    if (f.add == null) n.textContent = '二進位檔';
+    else n.append(el('span', 'add', '+' + f.add), ' ', el('span', 'del', '−' + f.del));
+    const bar = el('span', 'bar');
+    if (f.add != null) {
+      const i = el('i'), b = el('b');
+      i.style.width = (f.add / most) * 60 + 'px';
+      b.style.width = (f.del / most) * 60 + 'px';
+      bar.append(i, b);
+    }
+    const file = el('td', 'file', f.file);
+    file.title = f.file;
+    const tdS = el('td'), tdB = el('td');
+    tdS.append(s);
+    tdB.append(bar);
+    tr.append(tdS, file, n, tdB);
+    return tr;
+  }));
+  $('detail').hidden = false;
+  mark(h);
+}
+function closeDetail() {
+  picked = null;
+  $('detail').hidden = true;
+  for (const r of document.querySelectorAll('.row.on')) r.classList.remove('on');
+}
+$('list').addEventListener('click', e => { const r = e.target.closest('.row[data-h]'); if (r) { $('list').focus({ preventScroll: true }); openDetail(r.dataset.h); } });
+$('dClose').addEventListener('click', closeDetail);
+// ↑↓ 換一列（詳細跟著換）、Esc 關掉詳細
+$('list').addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeDetail(); return; }
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  const rows = [...shown().querySelectorAll('.row[data-h]')];
+  if (!rows.length) return;
+  e.preventDefault();
+  const i = rows.findIndex(r => r.dataset.h === picked);
+  const next = rows[i < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))];
+  openDetail(next.dataset.h);
+});
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('detail').hidden && e.target !== $('q')) closeDetail(); });
+
+/* ---------- 上面那條的鈕 ---------- */
+$('pick').addEventListener('click', async () => {
+  const dir = await daybook.pickFolder('選一個 Git 的資料夾');
+  if (!dir) return;
+  $('q').value = '';
+  if (await reload(() => daybook.call('setRepo', { repo: dir, all }))) find();
+});
+for (const [id, v] of [['scopeAll', true], ['scopeHead', false]]) {
+  $(id).addEventListener('click', async () => {
+    if (all === v) return;
+    setScope(v);
+    if (await reload(() => daybook.call('load', { all }))) find();
   });
-  $('fetch').addEventListener('click', async () => {
-    $('fetch').disabled = true;
-    $('msg').textContent = '抓取中…';
-    try { await daybook.call('fetch'); } catch (e) { $('msg').textContent = e.message; $('fetch').disabled = false; }
-  });
-  // 後台抓完送 'fetched'：成功就重畫分支圖
-  daybook.on('fetched', async r => {
-    $('fetch').disabled = false;
-    if (!r.ok) { $('msg').textContent = '抓取失敗：' + r.error; return; }
-    if (await run(() => daybook.call('load'))) $('msg').textContent = '已抓取更新';
-  });
-  daybook.onExit(() => { $('msg').textContent = '後台停了，再按一次會重開'; $('fetch').disabled = false; });
-  run(() => daybook.call('load'));
+}
+$('fetch').addEventListener('click', async () => {
+  $('fetch').disabled = true;
+  msg('抓取中…');
+  try { await daybook.call('fetch'); } catch (e) { msg(e.message, true); $('fetch').disabled = false; }
+});
+// 後台抓完送 'fetched'：成功就重畫
+daybook.on('fetched', async r => {
+  $('fetch').disabled = false;
+  if (!r.ok) { msg('抓取失敗：' + r.error, true); return; }
+  if (await reload(() => daybook.call('load', { all }))) { msg('已抓取更新'); find(); }
+});
+daybook.onExit(() => { msg('後台停了，再按一次會重開', true); $('fetch').disabled = false; busy = false; });
+
+setScope(all);
+reload(() => daybook.call('load', { all }));
 </script>
 </body>
 </html>

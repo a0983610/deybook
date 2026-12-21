@@ -92,6 +92,8 @@ const argShotImage = argPath('--shot-image');
 const argPickShotDir = argPath('--pick-shot-dir');
 /* 測試用：擴充頁的 daybook.pickFolder 不跳視窗，直接當作選了這個資料夾（見 開發筆記 D221） */
 const argPickPageDir = argPath('--pick-page-dir');
+/* 測試用：齒輪「擴充…」的「安裝…」不跳視窗，直接當作選了這個資料夾（見 開發筆記 D223） */
+const argPickPageExt = argPath('--pick-page-ext');
 /* 測試用：截圖右鍵「列印」不跳列印對話框，印成 PDF 寫進這個檔——測試不送到使用者的印表機（見 開發筆記 D142） */
 const argPrintPdf = argPath('--print-pdf');
 /* 開檔案總管、瀏覽器、寫剪貼簿、丟資源回收筒都走這個：上面的 --open-log、--clipboard-file、--trash-dir 在裡面判斷（見 開發筆記 D176） */
@@ -661,6 +663,13 @@ const pageIpc = pages.setupIpc({
   dir: pageExtDir, enabledMap: pageExtEnabled, setEnabledMap: setPageExtEnabled, scan: scanPageExts, sys,
   pickDir: async (parent, title) => {
     if (argPickPageDir) return argPickPageDir;
+    const r = await dialog.showOpenDialog(parent, { title, properties: ['openDirectory'] });
+    return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
+  },
+  // 「安裝…」選要裝的擴充資料夾（D223）：測試帶 --pick-page-ext 時不跳視窗
+  appVersion: app.getVersion(),
+  pickExtDir: async (parent, title) => {
+    if (argPickPageExt) return argPickPageExt;
     const r = await dialog.showOpenDialog(parent, { title, properties: ['openDirectory'] });
     return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
   },

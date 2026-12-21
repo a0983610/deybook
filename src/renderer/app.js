@@ -4961,8 +4961,38 @@ function renderPageExts(r) {
   }));
   $('pageExtNone').hidden = r.exts.length > 0;
   filterList($('pageExtTable'), $('pageExtFind'), $('pageExtNoHit'));
+  $('pageExtReplace').hidden = true;   // 問著要不要換的那塊（D223）：清單重畫就收起來
+  pageExtToken = null;
 }
+/* 「安裝…」（D223）：選擴充的資料夾，主程序檢查過才複製進來。同名的先在上面問一次（「確定換掉」才換）；
+   裝好的未啟用（使用者選的）：游標放到它的「啟用」上，頁籤列重讀（換掉的原本啟用著，頁籤會拿掉） */
+let pageExtToken = null;   // 問著要不要換的那一次（主程序給的）
+function pageExtInstalled(r) {
+  if (!r) return null;   // 取消了
+  if (r.conflict) {
+    const c = r.conflict;
+    pageExtToken = r.token;
+    $('pageExtReplace').querySelector('p').textContent = L('已經裝了「{old}」{oldVersion}，換成「{name}」{version}？舊的資料夾丟到資源回收筒（擴充自己存的東西不會刪），換好的要再按「啟用」。',
+      { old: c.old, oldVersion: c.oldVersion, name: c.name, version: c.version });
+    $('pageExtReplace').hidden = false;
+    $('pageExtReplace').querySelector('[data-act="replace"]').focus();
+    return null;
+  }
+  renderPageExts(r);
+  const x = r.exts.find(e => e.name === r.name);
+  toast(L('已安裝「{name}」：按「啟用」才會用', { name: x ? x.displayName : r.name }));
+  $('pageExtTable').querySelector(`tr[data-ext="${CSS.escape(r.name)}"] [data-act="ask"]`)?.focus();
+  return refreshExtPages();
+}
+$('pageExtInstall').addEventListener('click', () => act(async () => pageExtInstalled(await api.installPageExt())));
 function pageExtAction(b) {
+  if (b.dataset.act === 'replace' || b.dataset.act === 'replaceCancel') {   // 同名的那塊（D223），不在列裡
+    const t = pageExtToken;
+    pageExtToken = null;
+    $('pageExtReplace').hidden = true;
+    if (b.dataset.act === 'replace') act(async () => pageExtInstalled(await api.installPageExt(t)));
+    return;
+  }
   const tr = b.closest('tr');
   if (packAsk(b, [{ kind: 'on', ask: 'ask', cancel: 'cancel' }, { kind: 'del', ask: 'delAsk', cancel: 'delCancel' }])) return;
   if (b.dataset.act === 'del') {

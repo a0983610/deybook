@@ -843,8 +843,11 @@
     <div class="helpBox" role="dialog" aria-label="擴充">
       <div class="helpHead"><h2>擴充</h2><button id="pageExtListClose" type="button" title="關掉（Esc）">✕</button></div>
       <p class="filesLead">擴充可以在最左邊的頁籤列加一頁自己的功能（擴充頁）。匯入、匯出格式的擴充在「格式」頁。
-        一個擴充一個資料夾，放進 <code id="fPageExt"></code><button class="openBtn" type="button" data-open="pageExtensions">開啟位置</button>，
-        再打開這頁就會列在下面，按「啟用」才會用。<b>擴充是別人寫的程式，可以讀寫你電腦上所有你能碰的檔案、連上網路，只啟用信得過的。</b></p>
+        一個擴充一個資料夾：按<button id="pageExtInstall" class="openBtn" type="button" title="選擴充的資料夾（裡面有 package.json）：daybook 檢查過才複製進來">安裝…</button>選它的資料夾，
+        或自己放進 <code id="fPageExt"></code><button class="openBtn" type="button" data-open="pageExtensions">開啟位置</button>，
+        都會列在下面，按「啟用」才會用。<b>擴充是別人寫的程式，可以讀寫你電腦上所有你能碰的檔案、連上網路，只啟用信得過的。</b></p>
+      <!-- 安裝的跟已經裝了的同名（D223）：先問一次，按「確定換掉」才換 -->
+      <div id="pageExtReplace" class="extConfirm" hidden><p></p><button class="openBtn extBtn" type="button" data-act="replace">確定換掉</button><button class="openBtn extBtn" type="button" data-act="replaceCancel">取消</button></div>
       <input id="pageExtFind" class="listFind" type="search" placeholder="找擴充：名稱、擴充頁名稱（空白隔開，每個詞都要有）" spellcheck="false">
       <div class="listScroll">
         <p id="pageExtNone" class="filesLead">還沒有裝擴充頁。</p>
