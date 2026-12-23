@@ -650,14 +650,7 @@ function actKey(key) {
    分類（D195）：沒分類的放最上面、不寫分類名，底下一個分類一段（分類那行＋卡片），都攤開——點卡片照樣一下就複製；
    點分類那行收起來／打開，收起來的記在這台電腦（照名稱） */
 const SNIP_EMPTY = L('剪貼簿還是空的。按「＋ 新增」放一段常用的文字，之後點一下就複製。');
-const snipBusy = () => !!document.querySelector('.snip.editing, .snip-cat.editing');
-const snipFold = (() => { try { return new Set(JSON.parse(localStorage.getItem('daybook.snipFold')) || []); } catch { return new Set(); } })();
-function snipFoldSet(name, on) {
-  if (on) snipFold.add(name); else snipFold.delete(name);
-  try { localStorage.setItem('daybook.snipFold', JSON.stringify([...snipFold])); } catch { /* 記不住就算了 */ }
-}
-let snipCats = [];   // 上一次畫的分類（listSnips 給的 cats）
-let snipSecN = [];   // 上一次畫的每一段有幾張（含收著的）：[0] 是沒分類的，[i + 1] 是第 i 個分類
+const snipBusy = () => !!$('snipList').querySelector('.editing');   // 卡片、分類那行都算
 /* 一次只編輯一張（見 開發筆記 D174）：剪貼簿、常用已經有一張在編輯（含新增）時，別張的編輯、刪除（拿掉）、新增不做，提示、游標回那張——
    做了會整份重畫，打到一半的那張被洗掉（調順序本來就這樣擋，D125）。擋下來回 true */
 function listBusyStop(list) {
@@ -669,104 +662,19 @@ function listBusyStop(list) {
 }
 async function refreshSnips() {
   const { snips, cats } = await api.listSnips();   // 先讀好再換，畫面不閃（D045）
-  const sec = c => snips.filter(s => s.cat === c).map((s, pos) => ({ ...s, pos }));   // 一段的卡片，pos 是這一段的第幾張
-  snipCats = cats;
-  snipSecN = [-1, ...cats.map(c => c.index)].map(c => sec(c).length);
-  const out = sec(-1).map(snipCard);
-  for (const c of cats) {
-    const fold = snipFold.has(c.name);
-    out.push(snipCatRow(c, fold));
-    if (!fold) out.push(...sec(c.index).map(snipCard));   // 收著的不畫：拖拉、Alt+↑↓ 只算看得到的
-  }
+  const out = snipCat.rows(snips, cats, snipCard);
   $('snipList').replaceChildren(...(out.length ? out : [el('div', 'empty', SNIP_EMPTY)]));
 }
-const snipCatName = i => $('snipList').querySelector(`:scope > .snip-cat[data-cat="${i}"] .snip-cat-name`);
-/* 分類那行（D195）：點名稱收起來／打開（收起來的寫幾張）；滑過、Tab 選到時右邊出現 ＋（在這一段最後面新增）、✎ 改名、× 刪除 */
-function snipCatRow(c, fold) {
-  const row = el('div', 'snip-cat');
-  row.dataset.cat = c.index;
-  const name = button('snip-cat-name', null, () => {
-    if (listBusyStop('snipList')) return;   // 要整份重畫，打到一半的會被洗掉（D174）
-    snipFoldSet(c.name, !fold);
-    act(async () => { await refreshSnips(); snipCatName(c.index)?.focus(); });   // 游標留在這行，接著按 Enter 再收／開
-  });
-  name.title = fold ? L('點一下打開；拖拉或 Alt+↑↓ 調順序') : L('點一下收起來；拖拉或 Alt+↑↓ 調順序');
-  name.setAttribute('aria-expanded', String(!fold));
-  name.append(el('span', 'snip-cat-arrow', fold ? '▸' : '▾'), el('span', 'snip-cat-text', c.name));
-  if (fold) name.append(el('span', 'snip-cat-n', `(${snipSecN[c.index + 1]})`));
-  snipOrder.hookHead(row, name, c);   // 調順序（D200，reorder.js）：整行拖得動、連卡片整段搬；游標在名稱上 Alt+↑↓ 跟隔壁的分類換位置
-  const add = button('add', '＋', () => act(async () => {   // 不翻：符號（滑過的提示在 title）
-    if (snipFold.has(c.name)) {   // 收著的先打開，表單才看得到
-      if (listBusyStop('snipList')) return;
-      snipFoldSet(c.name, false);
-      await refreshSnips();
-    }
-    snipOrder.add($('snipList').querySelector(`:scope > .snip-cat[data-cat="${c.index + 1}"]`), { cat: c.index, raw: c.raw });
-  }));
-  add.title = L('在這個分類最後面新增一張');
-  // ✎ ×（照常用，D134）：左欄預設 180px，用字的「改名」「刪除」會把分類名稱擠掉
-  const ed = button('edit', '✎', () => { if (!listBusyStop('snipList')) snipCatEdit(row, c); });
-  ed.title = L('改名');
-  const del = button('del', '×', () => {
-    if (listBusyStop('snipList')) return;
-    act(async () => {
-      await api.deleteSnipCat(c.index, c.raw);   // 不跳詢問，卡片搬到最上面沒分類的；誤刪按 Ctrl+Z 復原（D028）
-      snipFoldSet(c.name, false);   // 之後再開同名的分類不會一開始就收著
-      toast(L('已刪除分類「{name}」，卡片搬到最上面（Ctrl+Z 復原）', { name: c.name }));
-      await refreshSnips();
-    });
-  });
-  del.title = L('刪除分類（卡片搬到最上面）');
-  const tools = el('span', 'snip-cat-tools');
-  tools.append(add, ed, del);
-  row.append(name, tools);
-  return row;
-}
-/* 分類改名、「＋ 分類」新增共用（c 是 null 是新增，那行放在最後面）：分類那行換成輸入框。照記事清單改名（noteInput，D188）——
-   Enter 存（錯了提示、框留著改）、Esc 取消，點別的地方也算 Enter（錯了提示、還原）；沒改、新的沒打字就是取消 */
-function snipCatEdit(row, c) {
-  row.className = 'snip-cat editing';
-  row.draggable = false;   // 分類那行拖得動（D200），不然在輸入框裡用滑鼠選字會變成拖整行（同卡片的編輯表單，D125）
-  const input = el('input', 'snip-cat-in');
-  input.value = c ? c.name : '';
-  input.placeholder = L('分類名稱　Enter 儲存、Esc 取消');
-  input.spellcheck = false;
-  row.replaceChildren(input);
-  input.focus();
-  input.select();
-  let state = 'editing';
-  const finish = async (ok, blur) => {
-    if (state !== 'editing') return;
-    const name = input.value.trim();
-    if (ok && name !== (c ? c.name : '')) {
-      state = 'saving';
-      try {
-        if (c) await api.renameSnipCat(c.index, c.raw, name); else await api.addSnipCat(name);
-        if (c && snipFold.has(c.name)) { snipFoldSet(c.name, false); snipFoldSet(name, true); }   // 收著的改名照樣收著
-      } catch (e) {
-        toast(errMsg(e), true);
-        state = 'editing';
-        if (!blur) { input.focus(); return; }
-      }
-    }
-    state = 'done';
-    await act(refreshSnips);
-    if (!blur) snipCatName(c ? c.index : snipCats.length - 1)?.focus();   // 游標回那個分類（新的在最後面）
-  };
-  input.addEventListener('keydown', e => {
-    if (isEnter(e)) { e.preventDefault(); finish(true, false); }
-    if (e.key === 'Escape') { e.preventDefault(); finish(false, false); }
-  });
-  input.addEventListener('blur', () => finish(true, true));
-}
-$('snipCatAdd').addEventListener('click', () => {
-  if (listBusyStop('snipList')) return;   // 別張在編輯（D174）
-  const ul = $('snipList'), row = el('div');
-  ul.querySelector(':scope > .empty')?.remove();
-  ul.append(row);
-  snipCatEdit(row, null);
-  ul.scrollTop = ul.scrollHeight;
+/* 分類（D195；分類那行、改名、收合、調順序在 reorder.js 的 makeCats，跟常用共用，D226）：＋ 是在那個分類最後面開新增的表單 */
+const snipCat = makeCats({
+  list: 'snipList', card: 'snip', handle: 'snip-copy', order: () => snipOrder, foldKey: 'daybook.snipFold',
+  draw: refreshSnips, refresh: refreshSnips,
+  addTip: L('在這個分類最後面新增一張'), onAdd: c => act(() => snipCat.form(c)),
+  save: (s, to) => api.moveSnip(s.index, s.raw, to),   // s 是 listSnips 給的那一筆，帶 index、raw
+  catAdd: name => api.addSnipCat(name), catRename: (c, name) => api.renameSnipCat(c.index, c.raw, name),
+  catDel: c => api.deleteSnipCat(c.index, c.raw), catMove: (c, to) => api.moveSnipCat(c.index, c.raw, to),
 });
+$('snipCatAdd').addEventListener('click', () => snipCat.addNew());
 /* 編輯表單「日期符號 ▸」展開的說明（D095）：符號表只列補零的六個，其他寫一行；例子點了插進內文。認哪些符號在 datefill.js */
 // 符號的意思合成一句翻（D131）：單獨一個「日」已經是星期日的簡寫，分開當 key 會撞；翻譯切不出六個就照中文
 const SNIP_SYM_NAMES = (() => {
@@ -784,8 +692,6 @@ function snipBody(text) {
 }
 function snipCard(s) {
   const box = el('div', 'snip');
-  box.dataset.cat = s.cat;   // 第幾個分類（-1 沒分類）、這一段的第幾張：放開位置、鍵盤搬完找回這張用（D195）
-  box.dataset.pos = s.pos;
   const name = s.title || L('（沒有標題）');
   const copy = button('snip-copy', null, () => act(async () => {
     if (!s.body.length) { toast(L('「{name}」沒有內文', { name }), true); return; }
@@ -867,47 +773,48 @@ function snipEdit(box, s, to) {
    分類（D195）：分類那行也算位置，拖過去、Alt+↑↓ 越過它就換到那個分類；「＋ 新增」放在沒分類那段的最後面（第一個分類那行前面）。
    分類那行自己也調得了順序（D200）：拖分類那行、名稱上 Alt+↑↓，連卡片整段搬；沒分類那段固定在最上面 */
 const BUSY_MOVE = L('先儲存或取消正在編輯的那張，再調順序');   // 剪貼簿、常用共用
-/* 放在 els[at] 前面會到哪（D195）：那是卡片就插在它前面；是分類那行、或放在最後面，就是接在上一段的最後面（上一段收著也是）。
-   回 { cat, raw, at }（at 是那一段的第幾張，搬完以後），搬回原地回 null */
-function snipTarget(x, at, els) {
-  const e = els[at];
-  let cat, pos;
-  if (e?.classList.contains('snip')) { cat = +e.dataset.cat; pos = +e.dataset.pos; }
-  else { cat = e ? +e.dataset.cat - 1 : snipCats.length - 1; pos = snipSecN[cat + 1]; }
-  if (cat === x.cat && pos > x.pos) pos--;   // 同一段往下搬：拿掉自己以後少一張
-  if (cat === x.cat && pos === x.pos) return null;
-  return { cat, raw: cat >= 0 ? snipCats[cat].raw : '', at: pos };
-}
 const snipOrder = makeReorder({
   list: 'snipList', card: 'snip', handle: 'snip-copy', busy: snipBusy, busyMsg: BUSY_MOVE,
-  save: async (s, to) => {   // s 是 listSnips 給的那一筆，帶 index、raw
-    await api.moveSnip(s.index, s.raw, to);
-    if (to.cat >= 0 && snipFold.has(snipCats[to.cat].name)) snipFoldSet(snipCats[to.cat].name, false);   // 搬進收著的分類就打開，搬過去的那張看得到、鍵盤接著按得到
-  },
   refresh: refreshSnips,
   edit: (box, to) => snipEdit(box, null, to),
-  head: 'snip-cat', target: snipTarget,
-  focus: to => $('snipList').querySelector(`:scope > .snip[data-cat="${to.cat}"][data-pos="${to.at}"] .snip-copy`)?.focus(),
-  heads: { save: (c, to) => api.moveSnipCat(c.index, c.raw, to), focus: to => snipCatName(to)?.focus() },   // 分類調順序（D200）：收著的照名稱記，搬了照樣收著
+  ...snipCat.reorder,
 });
-$('snipAdd').addEventListener('click', () => snipOrder.add($('snipList').querySelector(':scope > .snip-cat'), { cat: -1 }));
+$('snipAdd').addEventListener('click', () => snipCat.form(null));
 
 /* ---------- 常用（見 開發筆記 D134）：左欄換成常開的程式、檔案、資料夾、網址，點一下就開（程式就執行、資料夾用檔案總管、網址用瀏覽器） ----------
    存在這台電腦的設定檔（不在紀錄資料夾）；一筆用第幾筆＋target 認（跟剪貼簿的 index、raw 一樣，對不上主程序會拒絕）。
-   調順序照剪貼簿（D125）：拖拉、Alt+↑↓；從檔案總管拖進來是加。編輯中（含加網址）別的動作重畫時先不重畫這塊 */
+   調順序照剪貼簿（D125）：拖拉、Alt+↑↓；從檔案總管拖進來是加。編輯中（含加網址、分類改名）別的動作重畫時先不重畫這塊。
+   分類也照剪貼簿（D226）；加、改、拿掉、搬都能 Ctrl+Z 復原 */
 const LAUNCH_EMPTY = L('還沒有常用的。按上面的鈕加程式、資料夾、網址，或從檔案總管拖進來；之後點一下就開。');
-const launchBusy = () => !!document.querySelector('.lp.editing');
+const launchEditing = () => $('launchList').querySelector('.editing');   // 卡片、分類那行都算
+const launchBusy = () => !!launchEditing();
 let launchSeq = 0;   // 第幾次列清單（D179）
+let launchLast = { items: [], cats: [] };   // 上一次列的：分類收起來／打開只重畫，不再查一次路徑（D226）
 async function refreshLaunch() {
-  const n = ++launchSeq, editing = document.querySelector('.lp.editing');
+  const n = ++launchSeq, editing = launchEditing();
   const list = await api.launchList();   // 先讀好再換，畫面不閃（D045）
   // 主程序查路徑要等（D179：斷線的網路路徑要 21 秒），回來的先後不一定：等的時候又列了一次就畫後面那次；
   // 等的時候才打開的編輯框不洗掉（叫的時候就開著的，是儲存、取消本來就要換掉的那張）
   if (n !== launchSeq) return;
-  const now = document.querySelector('.lp.editing');
+  const now = launchEditing();
   if (now && now !== editing) return;
-  $('launchList').replaceChildren(...(list.length ? list.map(launchCard) : [el('div', 'empty', LAUNCH_EMPTY)]));
+  launchLast = list;
+  launchDraw();
 }
+function launchDraw() {
+  const out = launchCat.rows(launchLast.items, launchLast.cats, launchCard);
+  $('launchList').replaceChildren(...(out.length ? out : [el('div', 'empty', LAUNCH_EMPTY)]));
+}
+/* 分類（照剪貼簿，D195、D200；共用的在 reorder.js，D226）。「＋」按了跳小選單選加哪一種（launchAddMenu） */
+const launchCat = makeCats({
+  list: 'launchList', card: 'lp', handle: 'lp-open', order: () => launchOrder, foldKey: 'daybook.launchFold',
+  draw: launchDraw, refresh: refreshLaunch,
+  addTip: L('加到這個分類：程式或檔案、資料夾、網址'), onAdd: (c, b) => { if (!listBusyStop('launchList')) launchAddMenu.open(c, b); },
+  save: (x, to) => api.launchMove(x.index, x.target, to),   // x 是 launchList 給的那一筆，帶 index、target
+  catAdd: name => api.addLaunchCat(name), catRename: (c, name) => api.renameLaunchCat(launchCat.toOf(c), name),
+  catDel: c => api.deleteLaunchCat(launchCat.toOf(c)), catMove: (c, to) => api.moveLaunchCat(launchCat.toOf(c), to),
+});
+$('lpAddCat').addEventListener('click', () => launchCat.addNew());
 // 沒有 Windows 給的圖示時自己畫（資料夾、網址、找不到的；16×16 線條，照左欄上面那幾顆的畫法）
 const LP_SVG = {
   url: 'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM1.5 8h13M8 1.5c-2.4 2.4-2.4 10.6 0 13M8 1.5c2.4 2.4 2.4 10.6 0 13',
@@ -929,11 +836,12 @@ const launchOpen = x => act(async () => {
 });
 const launchRemove = x => listBusyStop('launchList') || act(async () => {   // 別張在編輯就不拿掉（D174）
   await api.launchRemove(x.index, x.target);   // 只從清單拿掉，檔案、資料夾不動；不跳詢問（跟文件檢視的不釘一樣，D118）
-  toast(L('已從常用拿掉「{name}」', { name: x.name }));
+  toast(L('已從常用拿掉「{name}」（Ctrl+Z 復原）', { name: x.name }));
   await refreshLaunch();
 });
 function launchCard(x) {
   const box = el('div', 'lp' + (x.kind === 'missing' ? ' missing' : ''));
+  box.dataset.index = x.index;   // 右鍵選單找回這張用（launchCardOf）：有分類收著時，畫面上的第幾張不是清單的第幾筆（D226）
   const open = button('lp-open', null, () => launchOpen(x));
   open.title = x.target;   // 不翻：路徑、網址
   const text = el('span', 'lp-text');
@@ -956,9 +864,9 @@ function launchCard(x) {
   box.append(open, tools);
   return box;
 }
-/* 編輯（x 是 null 時是加網址）：名稱（空的照預設：檔名、資料夾名稱、網址的主機名稱），網址的那筆多一格網址；
+/* 編輯（x 是 null 時是加網址，to 是加到哪個分類，D226）：名稱（空的照預設：檔名、資料夾名稱、網址的主機名稱），網址的那筆多一格網址；
    程式、檔案、資料夾的路徑不能改（底下淡淡寫出來），要換就加一筆新的。Enter 儲存、Esc 取消；存不了（網址不對）表單留著 */
-function launchEdit(box, x) {
+function launchEdit(box, x, to) {
   box.className = 'lp editing';
   box.draggable = false;   // 不然在框裡用滑鼠選字會變成拖整張（同剪貼簿，D125）
   box.textContent = '';
@@ -971,7 +879,7 @@ function launchEdit(box, x) {
   for (const f of [n, u]) if (f) f.spellcheck = false;
   const save = () => act(async () => {
     if (x) await api.launchEdit(x.index, x.target, { name: n.value, url: u ? u.value : undefined });
-    else await api.launchAddUrl(n.value, u.value);
+    else await api.launchAddUrl(n.value, u.value, to);
     await refreshLaunch();
   });
   for (const f of [n, u]) {
@@ -989,32 +897,42 @@ function launchEdit(box, x) {
 const launchAdded = r => {
   if (r) toast(r.dup ? L('「{name}」已經在常用裡了', { name: r.name }) : L('已加到常用：{name}', { name: r.name }));
 };
-const launchPick = dir => act(async () => {
-  const r = await api.launchAdd(dir);
+// 加程式或檔案、加資料夾：放在沒分類那段；c 是從分類的「＋」加的（D226），收著的打開才看得到加了什麼
+const launchPick = (dir, c) => act(async () => {
+  const r = await api.launchAdd(dir, launchCat.toOf(c));
   launchAdded(r);
+  if (c && r && !r.dup) launchCat.unfold(c);
   if (r && !launchBusy()) await refreshLaunch();
 });
 $('lpAddFile').addEventListener('click', () => launchPick(false));
 $('lpAddDir').addEventListener('click', () => launchPick(true));
-/* 調順序（照剪貼簿，D125；共用的在 reorder.js，D183）；「加網址」的表單加在最後面（同剪貼簿，D126）；
-   從檔案總管拖檔案、資料夾進來是加（路徑由 preload 的 webUtils 拿；清單裡正在搬的時候不算） */
+/* 調順序（照剪貼簿，D125；共用的在 reorder.js，D183）；「加網址」的表單加在最後面（同剪貼簿，D126；有分類時是沒分類那段的最後面）；
+   從檔案總管拖檔案、資料夾進來是加（路徑由 preload 的 webUtils 拿；清單裡正在搬的時候不算）：
+   放在哪個分類那段上就加到那個分類的最後面（D226），拖的時候那個分類的名稱那行亮起來 */
+function launchDropMark(on, y) {
+  const c = on ? launchCat.at(y) : null;
+  $('launchList').classList.toggle('drop-in', on);
+  for (const r of $('launchList').querySelectorAll('.snip-cat')) r.classList.toggle('drop-in', !!c && +r.dataset.cat === c.index);
+}
 const launchOrder = makeReorder({
   list: 'launchList', card: 'lp', handle: 'lp-open', busy: launchBusy, busyMsg: BUSY_MOVE,
-  save: (x, to) => api.launchMove(x.index, x.target, to),   // x 是 launchList 給的那一筆，帶 index、target
   refresh: refreshLaunch,
-  edit: box => launchEdit(box, null),
+  edit: (box, to) => launchEdit(box, null, to),
+  ...launchCat.reorder,
   files: {
     over(e) {
       e.preventDefault();
       e.dataTransfer.dropEffect = 'copy';
-      $('launchList').classList.add('drop-in');
+      launchDropMark(true, e.clientY);
     },
-    leave() { $('launchList').classList.remove('drop-in'); },
+    leave() { launchDropMark(false); },
     drop(e) {
       e.preventDefault();
+      const c = launchCat.at(e.clientY);
       const paths = [...e.dataTransfer.files].map(f => api.pathForFile(f)).filter(Boolean);
       act(async () => {
-        const r = await api.launchAddPaths(paths);
+        const r = await api.launchAddPaths(paths, launchCat.toOf(c));
+        if (c && r.added.length) launchCat.unfold(c);   // 收著的打開，看得到加了什麼
         if (r.added.length) toast(L('已加到常用：{name}', { name: joinList(r.added) }));
         else if (r.dup.length) toast(L('「{name}」已經在常用裡了', { name: joinList(r.dup) }));
         else toast(L('拖進來的不是找得到的檔案或資料夾'), true);
@@ -1023,10 +941,26 @@ const launchOrder = makeReorder({
     },
   },
 });
-$('lpAddUrl').addEventListener('click', () => launchOrder.add());
+$('lpAddUrl').addEventListener('click', () => launchCat.form(null));
+/* 分類的「＋」（D226）：常用可以加的有三種，跳小選單選（使用者選的）；選單開著時那行的鈕留著 */
+let launchAddAt = null;   // 按了哪個分類的「＋」
+const launchAddMenu = makeMenu('launchAddMenu', {
+  show(m, c, b) {
+    launchAddAt = c;
+    launchCat.rowOf(c.index)?.classList.add('sel');
+    const r = b.getBoundingClientRect();
+    placeMenu(m, r.left, r.bottom + 2);
+  },
+  hide() { for (const r of $('launchList').querySelectorAll('.snip-cat.sel')) r.classList.remove('sel'); },
+  back: () => launchCat.nameOf(launchAddAt.index)?.focus(),   // 「＋」滑過才有，游標回分類名稱
+  pick(what) {
+    const c = launchAddAt;
+    if (what === 'url') act(() => launchCat.form(c)); else launchPick(what === 'dir', c);
+  },
+});
 /* 右鍵選單：開啟、編輯；在檔案總管中顯示（網址、找不到的沒有）、複製路徑／複製網址；從常用拿掉。按右鍵的那張框起來，選單收起來就拿掉 */
 let launchMenuAt = null;   // 按右鍵的那一筆（launchList 給的）
-const launchCardOf = x => (x ? $('launchList').querySelectorAll(':scope > .lp')[x.index] : null);
+const launchCardOf = x => (x ? $('launchList').querySelector(`:scope > .lp[data-index="${x.index}"]`) : null);
 const launchMenuBack = () => launchCardOf(launchMenuAt)?.querySelector('.lp-open')?.focus();   // Esc、複製、在檔案總管中顯示之後游標回那一張
 const launchMenu = makeMenu('launchMenu', {
   show(m, x, y) {
@@ -4162,7 +4096,7 @@ async function refreshAll(keepBusy) {
   await refreshDays();
   if (!keepBusy || !isBusy()) await refreshCenter();   // keepBusy：別的區塊出錯時，有卡片在編輯就不重畫中間（act，D174）
   if (!snipBusy()) await refreshSnips();   // Ctrl+Z 復原的可能是剪貼簿（D093）
-  // 常用（D134）：開起來、或常用的動作出錯（清單對不上）時。不等它（D179）：清單裡有斷線的網路路徑要 21 秒，記事本、文件檢視、截圖不跟著等
+  // 常用（D134）：開起來、常用的動作出錯（清單對不上）、Ctrl+Z 復原（D226）時。不等它（D179）：清單裡有斷線的網路路徑要 21 秒，記事本、文件檢視、截圖不跟著等
   if (!launchBusy()) refreshLaunch().catch(e => toast(errMsg(e), true));
   if (noteMode()) await refreshNotes();   // 開起來就是記事本、或記事本的動作出錯（D102）
   if (mdMode()) await refreshMd();        // MD 檢視也一樣（D118）
@@ -4608,14 +4542,14 @@ const HINTS = [
   ['.edit-body', [['Tab', L('縮排')], ['Ctrl+Enter', L('儲存')]]],
   ['#editor, #todo', [['Ctrl+C', L('複製選的字（唯讀，要改切回卡片模式）')]]],   // 文字模式唯讀（D141）
   ['#dayList button', [['↑↓', L('換日')], ['Alt+Home', L('今天')], ['Ctrl+F', L('搜尋')], ['Ctrl+Z', L('復原')]]],   // 見 開發筆記 D070
-  // 剪貼簿（見 開發筆記 D093）
+  // 剪貼簿（見 開發筆記 D093）；分類那行常用也是同一套（D226）
   ['.snip-copy', [['Enter', L('複製內文')], ['Alt+↑↓', L('調順序')], ['Ctrl+Z', L('復原')]]],   // Alt+↑↓ 見 D125
   ['.snip-title-in', [['Enter', L('換到內文')], ['Ctrl+Enter', L('儲存')]]],
   ['.snip-body-in', [['Tab', L('縮排')], ['Ctrl+Enter', L('儲存')]]],
   ['.snip-cat-name', [['Enter', L('收起來／打開')], ['Alt+↑↓', L('調順序')]]],   // 分類（D195）；Alt+↑↓ 見 D200
   ['.snip-cat-in', [['Enter', L('儲存')], ['Esc', L('取消')]]],
   // 常用（見 開發筆記 D134）
-  ['.lp-open', [['Enter', L('開啟')], ['Alt+↑↓', L('調順序')], [L('右鍵'), L('選單')]]],
+  ['.lp-open', [['Enter', L('開啟')], ['Alt+↑↓', L('調順序')], [L('右鍵'), L('選單')], ['Ctrl+Z', L('復原')]]],   // Ctrl+Z 見 D226
   ['.lp-name-in, .lp-url-in', [['Enter', L('儲存')], ['Esc', L('取消')]]],
   // 記事本（見 開發筆記 D102）
   ['#noteText', [['Ctrl+S', L('存檔')], ['Ctrl+F', L('找字')], ['Ctrl+D', L('選下一個一樣的')], ['Alt+↑↓', L('搬這一行')], ['Ctrl+Shift+K', L('刪這一行')]]],
@@ -5747,6 +5681,7 @@ escLayers([
   tabMenu,   // 頁籤：游標回內容（D120）
   mdMenu,   // 文件檢視清單：游標回那一行（D121）
   launchMenu,   // 常用：游標回那一張（D134）
+  launchAddMenu,   // 常用分類的「＋」：游標回分類名稱（D226）
   extTabMenu,   // 擴充頁的頁籤：游標回那顆（D221）
   sortMenu,   // 清單的排序：游標回排序鈕（D132）
   [['extList', 'skinList'], () => { closeExtList(); closeSkinList(); }],   // 擴充、外觀包的清單蓋在格式頁、外觀頁上面：先只關它，回到底下那頁（D085）

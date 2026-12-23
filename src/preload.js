@@ -89,15 +89,21 @@ contextBridge.exposeInMainWorld('daybook', {
   shotClean: (days, dry) => ipcRenderer.invoke('shot:clean', days, dry),
   shotPickDir: () => ipcRenderer.invoke('shot:pickDir'),                 // 換截圖資料夾，回傳新的位置，取消回 null
   onShotChanged: fn => ipcRenderer.on('shot:changed', () => fn()),
-  // 常用（見 開發筆記 D134）：一筆用第幾筆＋那一筆的 target 認，對不上主程序會拒絕。launchList 回 [{ name, target, kind（file、dir、url、missing）, icon, index }]；
-  // launchAdd 跳選擇視窗（dir 是選資料夾），回 { name, dup }（取消回 null）；launchAddPaths 是從檔案總管拖進來的，回 { added, dup }（都是名稱）
+  // 常用（見 開發筆記 D134）：一筆用第幾筆＋那一筆的 target 認，對不上主程序會拒絕。
+  // launchList 回 { items: [{ name, target, kind（file、dir、url、missing）, icon, index, cat（第幾個分類，-1 沒分類）}], cats: [{ index, name, raw }] }（分類 D226）；
+  // launchAdd 跳選擇視窗（dir 是選資料夾），回 { name, dup }（取消回 null）；launchAddPaths 是從檔案總管拖進來的，回 { added, dup }（都是名稱）；
+  // to、c 是哪個分類 { cat, raw }（-1 是沒分類），搬的時候 to 多一個 at（那個分類的第幾個）
   launchList: () => ipcRenderer.invoke('launch:list'),
-  launchAdd: dir => ipcRenderer.invoke('launch:add', dir),
-  launchAddUrl: (name, url) => ipcRenderer.invoke('launch:addUrl', name, url),
-  launchAddPaths: paths => ipcRenderer.invoke('launch:addPaths', paths),
+  launchAdd: (dir, to) => ipcRenderer.invoke('launch:add', dir, to),
+  launchAddUrl: (name, url, to) => ipcRenderer.invoke('launch:addUrl', name, url, to),
+  launchAddPaths: (paths, to) => ipcRenderer.invoke('launch:addPaths', paths, to),
   launchEdit: (i, target, v) => ipcRenderer.invoke('launch:edit', i, target, v),   // v：{ name, url（網址的那筆才有）}
   launchRemove: (i, target) => ipcRenderer.invoke('launch:remove', i, target),
   launchMove: (i, target, to) => ipcRenderer.invoke('launch:move', i, target, to),
+  addLaunchCat: name => ipcRenderer.invoke('launchCat:add', name),
+  renameLaunchCat: (c, name) => ipcRenderer.invoke('launchCat:rename', c, name),
+  deleteLaunchCat: c => ipcRenderer.invoke('launchCat:delete', c),
+  moveLaunchCat: (c, to) => ipcRenderer.invoke('launchCat:move', c, to),   // 整段搬成第 to 個
   launchOpen: (i, target) => ipcRenderer.invoke('launch:open', i, target),
   launchReveal: (i, target) => ipcRenderer.invoke('launch:reveal', i, target),
   pathForFile: file => webUtils.getPathForFile(file),   // 拖進來的檔在硬碟上的路徑（electron.d.ts：取代原本 File 的 .path）；不是硬碟上的檔回 ''

@@ -188,6 +188,14 @@
       <button type="button" role="menuitem" data-act="remove">從常用拿掉</button>
     </div>
   </div>
+  <!-- 常用分類的「＋」（見 開發筆記 D226）：加哪一種，加進那個分類 -->
+  <div id="launchAddMenu" role="menu" hidden>
+    <div role="group">
+      <button type="button" role="menuitem" data-act="file">加程式或檔案</button>
+      <button type="button" role="menuitem" data-act="dir">加資料夾</button>
+      <button type="button" role="menuitem" data-act="url">加網址</button>
+    </div>
+  </div>
   <aside id="days">
     <!-- 自動補完：灰字疊在輸入框上，候選清單是下面的 #suggest（見 開發筆記 D031、D032、D054） -->
     <div class="ghostWrap">
@@ -227,7 +235,8 @@
       <div id="snipList"></div>
     </section>
     <!-- 常用（見 開發筆記 D134）：點頁籤列的「常用」左欄換成這塊（跟剪貼簿一樣，中間不換）；常開的程式、檔案、資料夾、網址，點一下就開。
-         存在這台電腦的設定檔（settings.json 的 launch）。上面三顆：加程式或檔案、加資料夾、加網址；從檔案總管拖進來也是加；右鍵選單是 #launchMenu -->
+         存在這台電腦的設定檔（settings.json 的 launch、launchCats）。上面四顆：加程式或檔案、加資料夾、加網址、加分類（D226）；從檔案總管拖進來也是加；
+         右鍵選單是 #launchMenu，分類的「＋」是 #launchAddMenu -->
     <section id="launchPane">
       <div class="snipHead">
         <h2>常用</h2>
@@ -245,6 +254,11 @@
           <button id="lpAddUrl" type="button" title="加一個網址（點了用瀏覽器開）" aria-label="加網址">
             <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" aria-hidden="true">
               <path d="M8.5 14.5a6.5 6.5 0 1 1 6-9M1.5 8h7M8 1.5c-1.8 1.8-2.2 4.5-2 7M8 1.5c1.3 1.3 1.9 3 2 4.5M12 9.5v5M9.5 12h5"/>
+            </svg>
+          </button>
+          <button id="lpAddCat" type="button" title="加一個分類（放在最下面）：卡片拖進去，或滑過分類名稱按「＋」加" aria-label="加分類">
+            <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" aria-hidden="true">
+              <path d="M7.5 13.3 1.5 7.3V1.5h5.8l5.6 5.6M4.6 4.1a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1zM12 9.5v5M9.5 12h5"/>
             </svg>
           </button>
         </span>
@@ -604,7 +618,7 @@
             <tr><td><kbd>Ctrl+1</kbd>～<kbd>Ctrl+9</kbd> <kbd>Alt+1</kbd>～<kbd>Alt+9</kbd></td><td>換到最左邊頁籤列的第幾個（照畫面上的順序，藏起來的不算）；按到正在看的那個跟點一下一樣</td></tr>
             <tr><td><kbd>Alt+←</kbd> <kbd>Alt+→</kbd></td><td>前一個／後一個有紀錄的日子</td></tr>
             <tr><td><kbd>Alt+Home</kbd></td><td>回今天</td></tr>
-            <tr><td><kbd>Ctrl+Z</kbd></td><td>復原上一個卡片動作（新增、編輯、刪除、待回覆、更新、處理完、隱藏、標記；標記清單的一起換分類、分類改名、刪除分類；剪貼簿的新增、編輯、刪除、調順序）；游標在輸入框裡時是復原打的字</td></tr>
+            <tr><td><kbd>Ctrl+Z</kbd></td><td>復原上一個卡片動作（新增、編輯、刪除、待回覆、更新、處理完、隱藏、標記；標記清單的一起換分類、分類改名、刪除分類；剪貼簿的新增、編輯、刪除、調順序；常用的加、編輯、拿掉、調順序）；游標在輸入框裡時是復原打的字</td></tr>
             <tr><td><kbd>F1</kbd></td><td>打開／關掉這張表，先開正在用的那頁（<kbd>Esc</kbd> 也能關）</td></tr>
             <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>這張表開著時：換左邊／右邊的分頁</td></tr>
             <tr><td><kbd>←</kbd> <kbd>→</kbd> <kbd>Tab</kbd></td><td>跳出來問的框（存不存、要不要刪）：換一顆按鈕，藍色那顆就是 <kbd>Enter</kbd> 會按的；<kbd>Esc</kbd> 取消</td></tr>
@@ -685,11 +699,14 @@
         <section>
           <table>
             <tr><td><kbd>Enter</kbd></td><td>選到一筆時：開啟（點一下也是）；程式就執行、資料夾用檔案總管、網址用瀏覽器</td></tr>
-            <tr><td><kbd>Alt+↑</kbd> <kbd>Alt+↓</kbd></td><td>選到一筆時：往上／往下搬一格（用滑鼠拖也行）</td></tr>
-            <tr><td>上面三顆、拖進來</td><td>加程式或檔案、加資料夾、加網址；從檔案總管拖進來也是加</td></tr>
+            <tr><td><kbd>Alt+↑</kbd> <kbd>Alt+↓</kbd></td><td>選到一筆時：往上／往下搬一格（用滑鼠拖也行）；越過分類名稱就換到那個分類</td></tr>
+            <tr><td>上面四顆、拖進來</td><td>加程式或檔案、加資料夾、加網址、加分類；從檔案總管拖進來也是加，放在哪個分類上就加到那個分類</td></tr>
             <tr><td>滑過一張</td><td>✎ 編輯、× 從常用拿掉（檔案、資料夾不動）</td></tr>
             <tr><td>右鍵</td><td>開啟、編輯、在檔案總管中顯示、複製路徑（網址是複製網址）、從常用拿掉</td></tr>
-            <tr><td><kbd>Enter</kbd> <kbd>Esc</kbd></td><td>編輯、加網址時：儲存／取消</td></tr>
+            <tr><td><kbd>Enter</kbd> <kbd>Esc</kbd></td><td>編輯、加網址、加分類、分類改名時：儲存／取消</td></tr>
+            <tr><td>點分類名稱</td><td>收起來／打開那個分類（選到時按 <kbd>Enter</kbd> 也是）</td></tr>
+            <tr><td><kbd>Alt+↑</kbd> <kbd>Alt+↓</kbd></td><td>選到分類名稱時：整個分類（連卡片）跟上一個／下一個分類換位置（用滑鼠拖分類名稱也行）</td></tr>
+            <tr><td>滑過分類名稱</td><td>＋ 加到那個分類（選程式或檔案、資料夾、網址）、✎ 改名、× 刪除（卡片搬到最上面沒分類的）</td></tr>
           </table>
         </section>
       </div>

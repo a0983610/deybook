@@ -232,11 +232,11 @@ function seed(tmp) {
   const launch = [
     { name: '記事本', target: 'C:\\Windows\\System32\\notepad.exe' },
     { name: '小算盤', target: 'C:\\Windows\\System32\\calc.exe' },
-    { name: '公用文件', target: 'C:\\Users\\Public\\Documents' },
-    { name: 'daybook GitHub', target: 'https://github.com/a0983610/deybook' },
-    { name: '工單系統', target: 'https://example.com/tickets' },
+    { name: '工單系統', target: 'https://example.com/tickets', cat: '工作' },
+    { name: '公用文件', target: 'C:\\Users\\Public\\Documents', cat: '工作' },
+    { name: 'daybook GitHub', target: 'https://github.com/a0983610/deybook', cat: '開發' },
   ];
-  fs.writeFileSync(path.join(user, 'settings.json'), JSON.stringify({ dataDir: data, mdRoots: [docs], launch, shotDir }, null, 2));
+  fs.writeFileSync(path.join(user, 'settings.json'), JSON.stringify({ dataDir: data, mdRoots: [docs], launch, launchCats: ['工作', '開發'], shotDir }, null, 2));
   return { user, shotDir, wd };
 }
 

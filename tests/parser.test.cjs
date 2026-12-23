@@ -14,6 +14,7 @@ const ROOT = path.resolve(__dirname, '..');
 const { headMeta, isBareHead, leadCodeName, parseDay, lineKind, formatEntry, checkCat } = require(path.join(ROOT, 'src/shared/parser.js'));
 const ent = require(path.join(ROOT, 'src/shared/entries.js'));
 const snip = require(path.join(ROOT, 'src/shared/snippets.js'));
+const lp = require(path.join(ROOT, 'src/shared/launch.js'));
 const notes = require(path.join(ROOT, 'src/shared/notes.js'));
 const { dateSegments, fillDates } = require(path.join(ROOT, 'src/renderer/datefill.js'));
 const srch = require(path.join(ROOT, 'src/shared/search.js'));
@@ -428,6 +429,42 @@ async function run() {
     ok('SN8 分類那行對不上、沒有那個分類 → 丟 Conflict；位置負的、超過、不是整數、沒給 → 報錯',
       conflict(() => snip.moveSnipCat(ct, 0, '# 私人', 1)) && conflict(() => snip.moveSnipCat(ct, 2, '# 工作', 0))
       && [-1, 2, 0.5, undefined].every(to => throws(() => snip.moveSnipCat(ct, 0, '# 工作', to))));
+  }
+
+  /* ---------- 常用的清單和分類（見 開發筆記 D134、D226）：設定檔的 launch、launchCats ↔ { items, cats } ---------- */
+  {
+    const old = [{ name: 'a', target: 'A' }, { name: 'b', target: 'B' }];
+    check('LP1 沒有分類的舊設定：讀成沒分類、寫回去一模一樣', [lp.fromSet(old, undefined), lp.toSet(lp.fromSet(old, undefined)), lp.fromSet(undefined, undefined)],
+      [{ items: [{ name: 'a', target: 'A', cat: -1 }, { name: 'b', target: 'B', cat: -1 }], cats: [] }, { launch: old, launchCats: [] }, { items: [], cats: [] }]);
+    // 沒照分類排的（舊版 daybook 搬過的）、分類清單裡沒有的名稱（手改的）、重複和空的分類名稱
+    const mixed = lp.fromSet([{ name: 'c', target: 'C', cat: '私人' }, ...old, { name: 'd', target: 'D', cat: '工作' }, { name: 'x', target: 'X', cat: '沒有的' }, { name: 'e', target: 'E', cat: '私人' }], ['工作', '私人', '工作', ' ', 3]);
+    const show = st => [st.items.map(x => (x.cat < 0 ? '' : st.cats[x.cat] + '/') + x.name).join(' '), st.cats.join(' ')];
+    check('LP1 讀：照分類一段一段排好（同一段照原本的先後）；分類清單裡沒有的名稱當沒分類；重複、空白、不是字的分類不算', show(mixed), ['a b x 工作/d 私人/c 私人/e', '工作 私人']);
+    check('LP1 寫：有分類的多一個 cat（名稱），沒分類的沒有這一格；再讀回來一樣',
+      [lp.toSet(mixed).launch.slice(2, 4), same(lp.fromSet(lp.toSet(mixed).launch, lp.toSet(mixed).launchCats), mixed)], [[{ name: 'x', target: 'X' }, { name: 'd', target: 'D', cat: '工作' }], true]);
+
+    const W = { cat: 0, raw: '工作' }, P = { cat: 1, raw: '私人' }, N = { name: 'n', target: 'N' }, bad = fn => { try { fn(); return ''; } catch (e) { return e.message; } };
+    const before = JSON.stringify(mixed), CHG = '常用的清單變了，請再按一次';
+    check('LP2 加：放那一段的最後面（沒給是沒分類那段）', [lp.add(mixed, N), lp.add(mixed, N, W), lp.add(mixed, N, P)].map(st => show(st)[0]),
+      ['a b x n 工作/d 私人/c 私人/e', 'a b x 工作/d 工作/n 私人/c 私人/e', 'a b x 工作/d 私人/c 私人/e 私人/n']);
+    check('LP2 改（留在原本的分類）、拿掉', [show(lp.edit(mixed, 4, 'C', { name: 'c2', target: 'C2' }))[0], lp.edit(mixed, 4, 'C', { name: 'c2', target: 'C2' }).items[4], show(lp.remove(mixed, 3, 'D'))[0]],
+      ['a b x 工作/d 私人/c2 私人/e', { name: 'c2', target: 'C2', cat: 1 }, 'a b x 私人/c 私人/e']);
+    check('LP2 搬：同一段、換到別的分類的中間和最後面、換回沒分類', [lp.move(mixed, 0, 'A', { cat: -1, at: 2 }), lp.move(mixed, 0, 'A', { ...P, at: 1 }), lp.move(mixed, 0, 'A', { ...W, at: 1 }), lp.move(mixed, 5, 'E', { cat: -1, at: 0 })].map(st => show(st)[0]),
+      ['b x a 工作/d 私人/c 私人/e', 'b x 工作/d 私人/c 私人/a 私人/e', 'b x 工作/d 工作/a 私人/c 私人/e', 'e a b x 工作/d 私人/c']);
+    check('LP2 第幾筆、target、分類對不上，沒有那個位置 → 報錯', [() => lp.at(mixed, 0, 'B'), () => lp.at(mixed, 9, 'A'), () => lp.at(mixed, 1.5, 'B'), () => lp.edit(mixed, 0, 'B', N), () => lp.remove(mixed, 0, 'B'),
+      () => lp.add(mixed, N, { cat: 0, raw: '私人' }), () => lp.add(mixed, N, { cat: 2, raw: '工作' }), () => lp.move(mixed, 0, 'A', { ...W, at: 2 }), () => lp.move(mixed, 0, 'A', { ...W, at: -1 }), () => lp.move(mixed, 0, 'A', W), () => lp.move(mixed, 0, 'A')].map(bad), Array(11).fill(CHG));
+
+    check('LP3 分類：加在最後面、改名（名稱去頭尾空白，底下的跟著）、改成自己原本的名字', [lp.addCat(mixed, ' 新 '), lp.renameCat(mixed, W, '上班'), lp.renameCat(mixed, W, '工作')].map(show),
+      [['a b x 工作/d 私人/c 私人/e', '工作 私人 新'], ['a b x 上班/d 私人/c 私人/e', '上班 私人'], show(mixed)]);
+    check('LP3 刪分類：底下的搬到沒分類那段的最後面，後面的分類往前遞補', [lp.deleteCat(mixed, W), lp.deleteCat(mixed, P), lp.deleteCat(lp.addCat(mixed, '空的'), { cat: 2, raw: '空的' })].map(show),
+      [['a b x d 私人/c 私人/e', '私人'], ['a b x c e 工作/d', '工作'], show(mixed)]);
+    const three = lp.addCat(mixed, '空的');
+    check('LP3 分類調順序：整段一起搬，沒分類那段不動', [lp.moveCat(three, W, 2), lp.moveCat(three, { cat: 2, raw: '空的' }, 0), lp.moveCat(three, P, 0)].map(show),
+      [['a b x 私人/c 私人/e 工作/d', '私人 空的 工作'], ['a b x 工作/d 私人/c 私人/e', '空的 工作 私人'], ['a b x 私人/c 私人/e 工作/d', '私人 工作 空的']]);
+    check('LP3 名稱空白、跟別的分類同名 → 報錯（跟剪貼簿同一套）；分類對不上、是沒分類那段、沒有那個位置 → 報錯', [() => lp.addCat(mixed, '  '), () => lp.addCat(mixed, '工作'), () => lp.renameCat(mixed, W, '私人'),
+      () => lp.renameCat(mixed, { cat: 0, raw: '私人' }, 'x'), () => lp.deleteCat(mixed, { cat: -1 }), () => lp.deleteCat(mixed), () => lp.moveCat(mixed, W, 2), () => lp.moveCat(mixed, W, -1), () => lp.moveCat(mixed, W)].map(bad),
+      ['分類名稱不能空白', '已經有「工作」這個分類', '已經有「私人」這個分類', CHG, CHG, CHG, CHG, CHG, CHG]);
+    ok('LP3 每一支都回新的，原本那份沒動（復原要用）', JSON.stringify(mixed) === before);
   }
 
   /* ---------- 記事本的名稱、讀檔（見 開發筆記 D102） ---------- */

@@ -207,7 +207,7 @@ body {
 #activity #actSettings[aria-expanded="true"] { color: var(--act-fg); }
 /* 設定的小選單：貼在齒輪右邊、底邊跟齒輪對齊（位置由 app.js 算），樣子照 VS Code 的選單；疊在提示清單那一層。
    記事清單的右鍵選單（D117）、頁籤的右鍵選單（D120）、MD 檢視清單的右鍵選單（D121）、常用的右鍵選單（D134）、截圖的右鍵選單（D142）、標記清單分類的右鍵選單（D197）同一個樣子，位置是按右鍵的地方；清單的排序選單（D132）在排序鈕底下 */
-:is(#settingsMenu, #noteMenu, #tabMenu, #mdMenu, #sortMenu, #launchMenu, #shotMenu, #flagCatMenu, #extTabMenu) {
+:is(#settingsMenu, #noteMenu, #tabMenu, #mdMenu, #sortMenu, #launchMenu, #launchAddMenu, #shotMenu, #flagCatMenu, #extTabMenu) {
   position: fixed;
   z-index: 12;
   display: flex;
@@ -219,15 +219,15 @@ body {
   background: var(--bg);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
 }
-:is(#settingsMenu, #noteMenu, #tabMenu, #mdMenu, #sortMenu, #launchMenu, #shotMenu, #flagCatMenu, #extTabMenu) button { padding: 4px 20px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-:is(#settingsMenu, #noteMenu, #tabMenu, #mdMenu, #sortMenu, #launchMenu, #shotMenu, #flagCatMenu, #extTabMenu) button:hover, :is(#settingsMenu, #noteMenu, #tabMenu, #mdMenu, #sortMenu, #launchMenu, #shotMenu, #flagCatMenu, #extTabMenu) button:focus-visible { background: var(--accent-bg); outline: none; }
+:is(#settingsMenu, #noteMenu, #tabMenu, #mdMenu, #sortMenu, #launchMenu, #launchAddMenu, #shotMenu, #flagCatMenu, #extTabMenu) button { padding: 4px 20px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+:is(#settingsMenu, #noteMenu, #tabMenu, #mdMenu, #sortMenu, #launchMenu, #launchAddMenu, #shotMenu, #flagCatMenu, #extTabMenu) button:hover, :is(#settingsMenu, #noteMenu, #tabMenu, #mdMenu, #sortMenu, #launchMenu, #launchAddMenu, #shotMenu, #flagCatMenu, #extTabMenu) button:focus-visible { background: var(--accent-bg); outline: none; }
 #shotMenu { z-index: 21; }   /* 截圖的右鍵選單（D142）：放大看（#shotBig，z-index 20）上面也叫得出來 */
 :is(#tabMenu, #sortMenu) button:disabled { background: none; color: var(--muted); cursor: default; }   /* 沒有可以關的（最右邊那個的「關閉右側」）、照名稱時的新舊：淡色、點不了（照 VS Code） */
 #sortMenu button { position: relative; }
 #sortMenu button[aria-checked="true"]::before { content: '✓'; position: absolute; left: 6px; }   /* 選到的排法打勾，在左邊空的那塊 */
 /* 選單的分類（D098）：一類一段，上面一行淡色小標題（比項目往左），類跟類中間一條線 */
-:is(#settingsMenu, #noteMenu, #tabMenu, #mdMenu, #sortMenu, #launchMenu, #shotMenu, #flagCatMenu, #extTabMenu) [role="group"] { display: flex; flex-direction: column; }
-:is(#settingsMenu, #noteMenu, #tabMenu, #mdMenu, #sortMenu, #launchMenu, #shotMenu, #flagCatMenu, #extTabMenu) [role="group"] + [role="group"] { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
+:is(#settingsMenu, #noteMenu, #tabMenu, #mdMenu, #sortMenu, #launchMenu, #launchAddMenu, #shotMenu, #flagCatMenu, #extTabMenu) [role="group"] { display: flex; flex-direction: column; }
+:is(#settingsMenu, #noteMenu, #tabMenu, #mdMenu, #sortMenu, #launchMenu, #launchAddMenu, #shotMenu, #flagCatMenu, #extTabMenu) [role="group"] + [role="group"] { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
 #mdMenu [role="group"][hidden] + [role="group"] { margin-top: 0; padding-top: 0; border-top: 0; }   /* 空白處只有第二類：上面那一類藏起來時不畫線 */
 #mdMenu .mmPath:not([hidden]) ~ .mmDel { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }   /* 刪除（D192）：中間那類（釘）藏著，照樣跟上面隔一條線 */
 /* 右鍵選單的快捷鍵靠右、淡色（照 VS Code） */
@@ -389,7 +389,7 @@ textarea {
 }
 .snip.editing textarea { resize: vertical; }
 .snip.editing .actions { margin-top: 0; flex-wrap: wrap; }
-/* 分類（D195）：一行小字「▾ 名稱」，點了收起來變「▸ 名稱 (幾張)」；滑過、Tab 選到時右邊才疊上 ＋ ✎ ×（照常用的 .lp-tools，不擠名稱、版面不跳）。
+/* 分類（D195；常用也用這套，D226）：一行小字「▾ 名稱」，點了收起來變「▸ 名稱 (幾張)」；滑過、Tab 選到時右邊才疊上 ＋ ✎ ×（照常用的 .lp-tools，不擠名稱、版面不跳）。
    上面空 10px 跟上一段分開；拖拉的線畫在分類那行上緣（上一段的最後面）、在最後面時畫在下緣 */
 .snip-cat { position: relative; display: flex; align-items: center; min-height: 24px; margin: 10px 0 6px; }
 .snip-cat:first-child { margin-top: 2px; }
@@ -399,13 +399,14 @@ textarea {
 .snip-cat-text { font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .snip-cat-n { flex: none; }
 .snip-cat-tools { position: absolute; top: 50%; right: 0; display: none; gap: 2px; transform: translateY(-50%); background: var(--panel); }
-.snip-cat:hover .snip-cat-tools, .snip-cat:focus-within .snip-cat-tools { display: flex; }
+.snip-cat:hover .snip-cat-tools, .snip-cat:focus-within .snip-cat-tools, .snip-cat.sel .snip-cat-tools { display: flex; }   /* .sel：常用按了「＋」、選單開著（D226） */
 .snip-cat-tools button { padding: 0 4px; border: 0; border-radius: 3px; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
 .snip-cat-tools button:hover { background: var(--line); color: var(--text); }
 .snip-cat.editing input { width: 100%; padding: 2px 6px; border: 1px solid var(--accent); border-radius: 4px; background: var(--input-bg); color: var(--text); font: inherit; font-size: 12px; }
 .snip-cat.drop-before::before, .snip-cat.drop-after::after { content: ''; position: absolute; left: -1px; right: -1px; height: 2px; background: var(--accent); pointer-events: none; }
 .snip-cat.drop-before::before { top: -6px; }
 .snip-cat.drop-after::after { bottom: -4px; }
+.snip-cat.drop-in { border-radius: 4px; background: var(--accent-bg); }   /* 常用：從檔案總管拖進來，會加到這個分類（D226） */
 
 /* 常用（見 開發筆記 D134）：一筆一張，樣子照剪貼簿的卡片——左邊圖示（Windows 給的；網址、找不到的自己畫），名稱一行、路徑或網址一行淡色（太長截掉）；
    滑過、或用 Tab 選到時右上角才出現 ✎ ×（照記事清單；卡片矮，用字的鈕會蓋到中間）。找不到的整張淡、路徑那行寫找不到 */

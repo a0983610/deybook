@@ -7654,13 +7654,15 @@ $('hi').onclick = () => daybook.toast('哈囉 E166');
   const udK = path.join(tmpRoot, 'profileLaunch'), dataK = path.join(tmpRoot, 'dataLaunch'), lpK = path.join(tmpRoot, 'lp');
   const fileK = path.join(lpK, '工具.exe'), dirK = path.join(lpK, '專案'), dropK = path.join(lpK, '拖進來.txt');
   const openK = path.join(tmpRoot, 'openLaunch.log'), clipK = path.join(tmpRoot, 'clipLaunch.txt');
-  for (const d of [udK, dataK, dirK]) fs.mkdirSync(d, { recursive: true });
+  const fileM = path.join(lpK, '筆記.txt'), dirM = path.join(lpK, '圖'), dropM = path.join(lpK, '拖二.txt');   // E170
+  for (const d of [udK, dataK, dirK, dirM]) fs.mkdirSync(d, { recursive: true });
+  for (const f of [fileM, dropM]) fs.writeFileSync(f, '');
   fs.writeFileSync(fileK, '');   // 假的程式：--open-log 下不會真的開
   fs.writeFileSync(dropK, '拖進來的');
   const settingsK = path.join(udK, 'settings.json');
   fs.writeFileSync(settingsK, JSON.stringify({ dataDir: dataK }));
   const launchSet = () => { try { return JSON.parse(fs.readFileSync(settingsK, 'utf8')).launch || null; } catch { return null; } };
-  const appK = await launch(pw, ['--user-data', udK, '--open-log', openK, '--clipboard-file', clipK, '--pick-launch', fileK, '--pick-launch', dirK]);
+  const appK = await launch(pw, ['--user-data', udK, '--open-log', openK, '--clipboard-file', clipK, '--pick-launch', fileK, '--pick-launch', dirK, '--pick-launch', dirK, '--pick-launch', fileM, '--pick-launch', dirM]);
   try {
     const w = appK.page;
     const visible = sel => w.isVisible(sel).catch(() => false);
@@ -7803,6 +7805,150 @@ $('hi').onclick = () => daybook.toast('哈囉 E166');
         await sleep(200);
       }
       await waitFor(async () => (await w.$$('.lp.editing')).length === 0 && (await names()).includes('EX'));
+    }
+
+    // E170：常用的分類（見 開發筆記 D226，照剪貼簿 E150、E154）——「＋ 分類」（Esc 不加、同名不給、Enter 加在最後面）；Alt+↓、拖拉換分類；分類的「＋」跳選單選三種，
+    // 加進那個分類（收著的打開）、Esc 游標回名稱；收起來的記在這台電腦、重新載入還收著，收著時右鍵選單照樣對得到那張；從外面拖檔案放在分類上；
+    // 分類調順序、改名、刪除（不問）；Ctrl+Z 一步一步回去，設定檔的其他東西不動；有一張在編輯時都不做
+    {
+    // 由上到下：卡片寫名稱、分類那行寫「#名稱」（收著的多寫「 (幾張)」）
+    const rows = () => w.$$eval('#launchList > *', els => els.map(e => e.classList.contains('snip-cat')
+      ? '#' + (e.querySelector('.snip-cat-text')?.textContent ?? '（輸入框）') + (e.querySelector('.snip-cat-n') ? ' ' + e.querySelector('.snip-cat-n').textContent : '')
+      : e.classList.contains('editing') ? '（表單）' : e.querySelector('.lp-name')?.textContent ?? ''));
+    const cat = t => w.locator('#launchList .snip-cat', { hasText: t }).first();
+    const all = () => { try { return JSON.parse(fs.readFileSync(settingsK, 'utf8')); } catch { return {}; } };
+    const cats = () => all().launchCats ?? null;
+    const saved = () => (launchSet() || []).map(x => (x.cat ? x.cat + '/' : '') + x.name);   // 設定檔裡的先後、分類
+    const clearToast = () => w.evaluate(() => { document.getElementById('toast').textContent = ''; });
+    const focusCat = () => w.evaluate(() => document.activeElement?.closest('.snip-cat')?.querySelector('.snip-cat-text')?.textContent ?? null);
+    const focusCard = () => w.evaluate(() => document.activeElement?.closest('.lp')?.querySelector('.lp-name')?.textContent ?? null);
+    const fold = () => w.evaluate(() => JSON.parse(localStorage.getItem('daybook.launchFold') || '[]'));
+    const editingN = async () => (await w.$$('#launchList .editing')).length;
+    const now = async () => JSON.stringify({ rows: await rows(), saved: saved(), cats: cats(), toast: await toastK() });
+    const undo = async what => { await clearToast(); await w.keyboard.press('Control+Z'); return waitFor(async () => (await toastK()).includes('已復原：' + what)); };
+
+    const s0 = JSON.stringify(launchSet());
+    await w.click('#lpAddCat');
+    await waitFor(() => w.evaluate(() => document.activeElement?.className === 'snip-cat-in'));
+    await w.keyboard.type('不要的');
+    await w.keyboard.press('Escape');
+    ok('E170 「＋ 分類」按 Esc：不加；沒用過分類的設定檔沒有 launchCats、每筆也沒有 cat', await waitFor(async () => (await editingN()) === 0) && same(await rows(), ['我的工具', 'EX', '拖進來'])
+      && cats() === null && launchSet().every(x => !('cat' in x)), await now());
+    await w.click('#lpAddCat');
+    await w.fill('.snip-cat-in', '工作');
+    await w.keyboard.press('Enter');
+    ok('E170 「＋ 分類」Enter：加在最下面、游標在那行；設定檔多 launchCats，原本的清單一個字都沒變', await waitFor(async () => same(await rows(), ['我的工具', 'EX', '拖進來', '#工作']) && (await focusCat()) === '工作')
+      && same(cats(), ['工作']) && JSON.stringify(launchSet()) === s0, await now());
+    await w.click('#lpAddCat');
+    await clearToast();
+    await w.fill('.snip-cat-in', '工作');
+    await w.keyboard.press('Enter');
+    ok('E170 打已經有的名稱：提示、不加、框留著改', await waitFor(async () => (await toastK()).includes('已經有「工作」這個分類')) && same(cats(), ['工作'])
+      && await w.evaluate(() => document.activeElement?.className === 'snip-cat-in'), await now());
+    await w.fill('.snip-cat-in', '私人');
+    await w.keyboard.press('Enter');
+    await waitFor(async () => same(cats(), ['工作', '私人']) && (await editingN()) === 0);
+
+    await card('拖進來').locator('.lp-open').focus();
+    await w.keyboard.press('Alt+ArrowDown');
+    ok('E170 Alt+↓ 越過分類那行：搬進那個分類（設定檔那筆多 cat）、游標跟著', await waitFor(async () => same(await rows(), ['我的工具', 'EX', '#工作', '拖進來', '#私人']) && (await focusCard()) === '拖進來')
+      && same(launchSet()[2], { name: '拖進來', target: dropK, cat: '工作' }), await now());
+    await card('EX').dragTo(card('拖進來'), { targetPosition: { x: 20, y: 4 } });
+    ok('E170 拖到分類裡那張的上半：插在它前面', await waitFor(async () => same(await rows(), ['我的工具', '#工作', 'EX', '拖進來', '#私人'])) && same(saved(), ['我的工具', '工作/EX', '工作/拖進來']), await now());
+
+    // 分類的「＋」：選單
+    const plus = async t => { await cat(t).hover(); await cat(t).locator('button.add').click(); return waitFor(() => visible('#launchAddMenu')); };
+    await plus('工作');
+    ok('E170 分類的「＋」：跳選單，加程式或檔案、加資料夾、加網址；選單開著時那行的鈕留著', same(await w.$$eval('#launchAddMenu button', bs => bs.map(b => b.textContent)), ['加程式或檔案', '加資料夾', '加網址'])
+      && await cat('工作').evaluate(e => e.classList.contains('sel')));
+    const walk = await menuWalk(w, ['ArrowDown', 'ArrowDown', 'ArrowDown']);
+    await w.keyboard.press('Escape');
+    ok('E170 選單裡 ↑↓ 換一項；Esc 收起來、游標回分類名稱', same(walk.slice(1), ['dir', 'url', 'file']) && await waitFor(async () => !(await visible('#launchAddMenu')) && (await focusCat()) === '工作')
+      && !(await cat('工作').evaluate(e => e.classList.contains('sel'))), JSON.stringify(walk));
+    await plus('工作');
+    await w.click('#launchAddMenu [data-act="file"]');
+    ok('E170 選「加程式或檔案」：加在那個分類的最後面', await waitFor(async () => same(await rows(), ['我的工具', '#工作', 'EX', '拖進來', '筆記', '#私人'])) && launchSet()[3].cat === '工作'
+      && (await toastK()).includes('已加到常用：筆記'), await now());
+    await cat('私人').locator('.snip-cat-name').click();
+    ok('E170 點分類名稱：收起來、寫幾張、記在這台電腦', await waitFor(async () => (await rows()).includes('#私人 (0)')) && same(await fold(), ['私人']), await now());
+    await plus('私人');
+    await w.click('#launchAddMenu [data-act="dir"]');
+    ok('E170 收著的分類選「加資料夾」：加進去、那個分類打開', await waitFor(async () => same(await rows(), ['我的工具', '#工作', 'EX', '拖進來', '筆記', '#私人', '圖'])) && same(await fold(), [])
+      && same(launchSet()[4], { name: '圖', target: dirM, cat: '私人' }), await now());
+    await plus('工作');
+    await w.click('#launchAddMenu [data-act="url"]');
+    ok('E170 選「加網址」：表單開在那一段的最後面、游標在網址那格', await waitFor(async () => same(await rows(), ['我的工具', '#工作', 'EX', '拖進來', '筆記', '（表單）', '#私人', '圖'])
+      && await w.evaluate(() => document.activeElement?.classList.contains('lp-url-in'))), await now());
+    await w.fill('.lp-url-in', 'https://example.com/w');
+    await w.fill('.lp-name-in', '網頁');
+    await w.press('.lp-name-in', 'Enter');
+    ok('E170 存了：放進那個分類的最後面', await waitFor(async () => same(await rows(), ['我的工具', '#工作', 'EX', '拖進來', '筆記', '網頁', '#私人', '圖'])) && launchSet()[4].cat === '工作', await now());
+    await w.click('#lpAddUrl');
+    ok('E170 有分類時上面的「加網址」：表單開在沒分類那段（第一個分類前面）', await waitFor(async () => same((await rows()).slice(0, 3), ['我的工具', '（表單）', '#工作'])), await now());
+    await w.keyboard.press('Escape');
+    await waitFor(async () => (await editingN()) === 0);
+
+    // 收著：重新載入還在、右鍵選單對得到那張（畫面上第 2 張是清單的第 6 筆）、從外面拖檔案放在上面
+    await cat('工作').locator('.snip-cat-name').click();
+    await waitFor(async () => (await rows()).includes('#工作 (4)'));
+    await w.reload();
+    ok('E170 重新載入：還收著', await waitFor(async () => same(await rows(), ['我的工具', '#工作 (4)', '#私人', '圖']), 8000) && same(await fold(), ['工作']), await now());
+    await card('圖').click({ button: 'right' });
+    ok('E170 上面的分類收著時按右鍵：框的是按的那張', await waitFor(() => visible('#launchMenu')) && same(await w.$$eval('#launchList .lp.sel .lp-name', els => els.map(e => e.textContent)), ['圖']));
+    await w.click('#launchMenu [data-act="remove"]');
+    ok('E170 右鍵「從常用拿掉」：拿掉的是那張、提示寫 Ctrl+Z', await waitFor(async () => same(await rows(), ['我的工具', '#工作 (4)', '#私人'])) && same(saved(), ['我的工具', '工作/EX', '工作/拖進來', '工作/筆記', '工作/網頁'])
+      && (await toastK()).includes('Ctrl+Z 復原'), await now());
+    ok('E170 Ctrl+Z：拿掉的回到原本的分類；提示寫「常用拿掉」', await undo('常用拿掉') && await waitFor(async () => same(await rows(), ['我的工具', '#工作 (4)', '#私人', '圖'])) && saved()[5] === '私人/圖', await now());
+    const cdpM = await appK.ctx.newCDPSession(w);
+    const at = await cat('工作').boundingBox();
+    const dragM = type => cdpM.send('Input.dispatchDragEvent', { type, x: at.x + 40, y: at.y + at.height / 2, data: { items: [], files: [dropM], dragOperationsMask: 1 } });
+    await dragM('dragEnter');
+    await dragM('dragOver');
+    ok('E170 從外面拖檔案到分類那行上：那個分類亮起來（只有它）', await waitFor(async () => same(await w.$$eval('#launchList .snip-cat.drop-in .snip-cat-text', els => els.map(e => e.textContent)), ['工作'])));
+    await dragM('drop');
+    ok('E170 放開：加到那個分類的最後面、收著的打開、不亮了', await waitFor(async () => same(await rows(), ['我的工具', '#工作', 'EX', '拖進來', '筆記', '網頁', '拖二', '#私人', '圖'])) && launchSet()[5].cat === '工作'
+      && (await w.$$('#launchList .drop-in')).length === 0 && !(await w.$eval('#launchList', e => e.classList.contains('drop-in'))), await now());
+
+    // 分類調順序、改名、刪除；Ctrl+Z 一步一步回去
+    const s1 = JSON.stringify([launchSet(), cats()]), other = () => { const { launch: _l, launchCats: _c, ...rest } = all(); return JSON.stringify(rest); }, o1 = other();
+    await cat('私人').locator('.snip-cat-name').focus();
+    await w.keyboard.press('Alt+ArrowUp');
+    ok('E170 分類名稱上 Alt+↑：連卡片跟上一個分類換位置、游標跟著', await waitFor(async () => same(await rows(), ['我的工具', '#私人', '圖', '#工作', 'EX', '拖進來', '筆記', '網頁', '拖二']) && (await focusCat()) === '私人')
+      && same(cats(), ['私人', '工作']), await now());
+    await cat('私人').hover();
+    await cat('私人').locator('button.edit').click();
+    await waitFor(async () => (await w.inputValue('.snip-cat-in').catch(() => '')) === '私人');
+    await w.fill('.snip-cat-in', '家裡');
+    await w.keyboard.press('Enter');
+    ok('E170 分類改名：底下的卡片跟著', await waitFor(async () => (await rows())[1] === '#家裡') && same(cats(), ['家裡', '工作']) && saved()[1] === '家裡/圖', await now());
+    await waitFor(async () => (await editingN()) === 0);
+    await cat('工作').hover();
+    await cat('工作').locator('button.del').click();
+    ok('E170 刪分類：不跳詢問，卡片搬到最上面沒分類那段的最後面、提示寫 Ctrl+Z', await waitFor(async () => same(await rows(), ['我的工具', 'EX', '拖進來', '筆記', '網頁', '拖二', '#家裡', '圖']))
+      && same(cats(), ['家裡']) && (await toastK()).includes('已刪除分類「工作」'), await now());
+    ok('E170 Ctrl+Z：分類和卡片都回來', await undo('常用刪除分類') && await waitFor(async () => same(await rows(), ['我的工具', '#家裡', '圖', '#工作', 'EX', '拖進來', '筆記', '網頁', '拖二'])), await now());
+    ok('E170 再 Ctrl+Z 兩次：改名、分類搬移也回去，清單跟原本一模一樣；設定檔其他的沒動', await undo('常用分類改名') && await undo('常用分類搬移') && JSON.stringify([launchSet(), cats()]) === s1 && other() === o1, await now());
+    await waitFor(async () => (await rows()).at(-1) === '圖');
+
+    // 有一張在編輯：分類的動作都不做、打到一半的還在
+    await card('EX').hover();
+    await card('EX').locator('.edit').click();
+    await w.fill('.lp.editing .lp-name-in', 'EX 改到一半');
+    for (const [what, act] of [
+      ['點名稱收起來', () => cat('工作').locator('.snip-cat-name').click()],
+      ['＋', async () => { await cat('私人').hover(); await cat('私人').locator('button.add').click(); }],
+      ['✎', async () => { await cat('私人').hover(); await cat('私人').locator('button.edit').click(); }],
+      ['＋ 分類', () => w.click('#lpAddCat')],
+      ['Alt+↑', async () => { await cat('私人').locator('.snip-cat-name').focus(); await w.keyboard.press('Alt+ArrowUp'); }],
+      ['×', async () => { await cat('私人').hover(); await cat('私人').locator('button.del').click(); }],
+    ]) {
+      await clearToast();
+      await act();
+      ok(`E170 有一張在編輯時分類的「${what}」：不做、提示，打到一半的還在`, await waitFor(async () => (await toastK()).includes('先儲存或取消正在編輯的那張')) && JSON.stringify([launchSet(), cats()]) === s1
+        && (await editingN()) === 1 && !(await visible('#launchAddMenu')) && (await w.inputValue('.lp.editing .lp-name-in').catch(() => '')) === 'EX 改到一半', await now());
+    }
+    await w.click('.lp.editing .cancel');
+    await waitFor(async () => (await editingN()) === 0);
     }
 
     // E102：記事本開著時點「常用」：左欄換成常用、中間還是記事本；再點收起左欄；點「日記本」回到日記

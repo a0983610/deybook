@@ -133,12 +133,14 @@ function moveSnip(text, index, expected, to) {
 }
 
 /* ---------- 分類（D195）：「# 名稱」一行。名稱一行、去頭尾空白，不能空白、不能跟別的分類同名（收起來是照名稱記的） ---------- */
-function catLine(all, name, self) {
+/* 名稱檢查好、去頭尾空白的（常用的分類也用，D226）：names 是現在有的，self 是正在改名的那個（新增給 -1） */
+function catName(names, name, self) {
   const n = String(name || '').replace(/[\r\n]+/g, ' ').trim();
   if (!n) throw new Error(L('分類名稱不能空白'));
-  if (all.cats.some((c, i) => i !== self && c.name === n)) throw new Error(L('已經有「{name}」這個分類', { name: n }));
-  return '# ' + n;
+  if (names.some((c, i) => i !== self && c === n)) throw new Error(L('已經有「{name}」這個分類', { name: n }));
+  return n;
 }
+const catLine = (all, name, self) => '# ' + catName(all.cats.map(c => c.name), name, self);
 
 function locateCat(text, index, expected) {
   const lines = text.split(/\r?\n/);
@@ -185,4 +187,4 @@ function moveSnipCat(text, index, expected, to) {
   return insertLines(lines, to < rest.cats.length ? rest.cats[to].line : endOf(rest, to - 1), block);
 }
 
-module.exports = { listSnips, listSnipCats, formatSnip, addSnip, editSnip, deleteSnip, moveSnip, addSnipCat, renameSnipCat, deleteSnipCat, moveSnipCat };
+module.exports = { listSnips, listSnipCats, formatSnip, addSnip, editSnip, deleteSnip, moveSnip, catName, addSnipCat, renameSnipCat, deleteSnipCat, moveSnipCat };

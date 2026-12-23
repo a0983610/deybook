@@ -10,6 +10,7 @@ const { TODO_FILE, FLAG_CATS_FILE, SNIP_FILE, OLD_SNIP_FILE, NOTE_DIR, ISO_DATE_
 const { checkCat } = require('../shared/parser.js');
 const ent = require('../shared/entries.js');
 const snip = require('../shared/snippets.js');
+const lp = require('../shared/launch.js');
 const notes = require('../shared/notes.js');
 const srch = require('../shared/search.js');
 const { FORMATS, EXPORT_FORMATS, formatName, exportData } = require('../shared/formats/index.js');
@@ -168,9 +169,14 @@ function setMdRoots(list) {
 }
 
 /* 常用（見 開發筆記 D134）：常開的程式、檔案、資料夾、網址，一筆 { name, target }（target 是完整路徑或 http、https 網址），照排的順序記在設定檔——
-   路徑是這台電腦的，不跟著紀錄資料夾走、備份不包（跟文件檢視釘的資料夾一樣，D118）；有 --data-dir 時不讀寫設定檔（D016），只記到關掉為止 */
-const launchItems = () => settings.get('launch') || [];
-const setLaunchItems = list => settings.set('launch', list);
+   路徑是這台電腦的，不跟著紀錄資料夾走、備份不包（跟文件檢視釘的資料夾一樣，D118）；有 --data-dir 時不讀寫設定檔（D016），只記到關掉為止。
+   分類（D226）：有分類的那筆多一個 cat（分類的名稱），分類的名稱照順序記在 launchCats；讀出來的樣子見 shared/launch.js */
+const launchAll = () => lp.fromSet(settings.get('launch'), settings.get('launchCats'));
+function setLaunchAll(st) {
+  const s = lp.toSet(st);
+  settings.set('launch', s.launch);
+  if (s.launchCats.length || settings.get('launchCats')) settings.set('launchCats', s.launchCats);   // 沒用過分類的不多寫一項
+}
 
 /* 截圖（見 開發筆記 D129）：截圖資料夾、用過的最大號（清掉了也不重用）記在設定檔——是這台電腦的資料夾，不跟著紀錄資料夾走、備份不包。
    預設是桌面的 截圖\（使用者原本手動存編號截圖的地方）。有 --data-dir 時不讀寫設定檔（D016）：放在暫存的使用者資料底下，只記到關掉為止 */
@@ -761,23 +767,30 @@ nativeTheme.on('updated', paintWindow);   // 跟 Windows 設定時，Windows 切
 /* 復原（見 開發筆記 D028）：卡片的每個寫檔動作，記下動到的檔「改之前／改之後」的內容；
    Ctrl+Z 時那幾個檔都還是「改之後」的樣子才還原——之後又被改過（外部編輯、文字模式）就不動，免得蓋掉。
    label 是動作名稱（LK 標過的中文原文），回給畫面、寫進錯誤時才 L()：中途換了語言也照新的語言顯示（D131）。
-   more：日子、待辦以外也要一起記的檔（完整路徑；分類改名、刪除的 標記分類.json，D197） */
+   more：日子、待辦以外也要一起記的檔（完整路徑；分類改名、刪除的 標記分類.json，D197）。
+   常用的清單在設定檔，不記檔案、記清單（launchWrite，D226）：設定檔裡還有視窗大小、截圖編號這些，整個檔比對、放回去會牽連到 */
 const undoStack = [];
+function undoPush(op) {
+  undoStack.push(op);
+  if (undoStack.length > 50) undoStack.shift();
+}
 const readOrNull = f => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null);
 function withUndo(label, srcs, fn, more = []) {
   const files = [...new Set([...srcs.map(fileOf), ...more])];
   const before = files.map(readOrNull);
   const result = fn();
   const after = files.map(readOrNull);
-  if (files.some((_, i) => before[i] !== after[i])) {
-    undoStack.push({ label, files, before, after });
-    if (undoStack.length > 50) undoStack.shift();
-  }
+  if (files.some((_, i) => before[i] !== after[i])) undoPush({ label, files, before, after });
   return result;
 }
 function undo() {
   const op = undoStack.pop();
   if (!op) return null;
+  if (op.launch) {
+    if (JSON.stringify(launchAll()) !== JSON.stringify(op.launch.after)) throw new Error(L('「{op}」之後檔案又被改過，不能復原', { op: L(op.label) }));
+    setLaunchAll(op.launch.before);
+    return L(op.label);
+  }
   if (op.files.some((f, i) => readOrNull(f) !== op.after[i])) throw new Error(L('「{op}」之後檔案又被改過，不能復原', { op: L(op.label) }));
   op.files.forEach((f, i) => (op.before[i] == null ? fs.rmSync(f, { force: true }) : writeAtomic(f, op.before[i])));
   return L(op.label);
@@ -1048,18 +1061,27 @@ async function launchName(t) {
 }
 const launchSame = (a, b) => (LAUNCH_URL_RE.test(a) ? a === b : path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase());
 const launchIcons = new Map();   // 程式、檔案的圖示（Windows 給的，data: 網址）：一個路徑讀一次
-function launchAt(i, target) {
-  const list = launchItems();
-  if (!Number.isInteger(i) || !list[i] || list[i].target !== target) throw new Error(L('常用的清單變了，請再按一次'));
-  return list;
+/* 改清單一律走這裡（D226）：fn 拿現在的整份（shared/launch.js）、回新的；真的有變才寫，記進復原（Ctrl+Z） */
+function launchWrite(label, fn) {
+  const before = launchAll(), after = fn(before);
+  if (JSON.stringify(before) === JSON.stringify(after)) return;
+  setLaunchAll(after);
+  undoPush({ label, launch: { before, after } });
+}
+// 加（list 是算好名稱的 [{ name, target }]，to 是哪個分類 { cat, raw }，沒給是沒分類）：已經有的不加；拖進來好幾個算一次動作、一起復原。回 { added, dup }（都是名稱）
+function launchPut(list, to) {
+  const r = { added: [], dup: [] };
+  launchWrite(LK('常用新增'), st => list.reduce((s, x) => {
+    const had = s.items.find(y => launchSame(y.target, x.target));
+    (had ? r.dup : r.added).push((had || x).name);
+    return had ? s : lp.add(s, x, to);
+  }, st));
+  return r;
 }
 // 加一筆：已經有了就不加，回 { name, dup: true }。預設名稱要等（launchKind）：先算好再拿清單，等的時候清單被改了也不會蓋掉
-async function launchAdd(target, name) {
-  const n = String(name || '').trim() || await launchName(target);
-  const list = launchItems(), had = list.find(x => launchSame(x.target, target));
-  if (had) return { name: had.name, dup: true };
-  setLaunchItems([...list, { name: n, target }]);
-  return { name: n };
+async function launchAdd(target, name, to) {
+  const r = launchPut([{ name: String(name || '').trim() || await launchName(target), target }], to);
+  return r.dup.length ? { name: r.dup[0], dup: true } : { name: r.added[0] };
 }
 const launchUrl = url => {
   const u = String(url || '').trim();
@@ -1068,13 +1090,14 @@ const launchUrl = url => {
   if (!ok) throw new Error(L('網址要 http:// 或 https:// 開頭'));
   return u;
 };
-/* 清單：[{ name, target, kind（file、dir、url、missing＝找不到了）, icon（data: 網址，只有程式、檔案有）, index }]。
+/* 清單：{ items, cats }（分類 D226）。items：[{ name, target, kind（file、dir、url、missing＝找不到了）, icon（data: 網址，只有程式、檔案有）, index, cat（第幾個分類，-1 沒分類） }]；
+   cats：[{ index, name, raw }]，raw 是認那個分類用的（常用就是名稱；跟剪貼簿的分類同一個樣子，畫面共用一套）。
    資料夾不跟 Windows 拿：getFileIcon 給資料夾的不是資料夾的圖（2026-11-03 截圖看到的是一個不像資料夾的圖），畫面自己畫資料夾 */
 ipcMain.handle('launch:list', async () => {
   // 一筆一筆查（D179）：同時查好幾個斷線的路徑會佔滿背景執行緒；同一台斷線的，第一筆等完 Windows 記著連不到，後面的馬上回
-  const items = launchItems(), kinds = [];
+  const { items, cats } = launchAll(), kinds = [];
   for (const x of items) kinds.push(await launchKind(x.target));
-  return Promise.all(items.map((x, index) => launchRow(x, index, kinds[index])));
+  return { items: await Promise.all(items.map((x, index) => launchRow(x, index, kinds[index]))), cats: cats.map((name, index) => ({ index, name, raw: name })) };
 });
 async function launchRow(x, index, kind) {
   let icon = null;
@@ -1085,44 +1108,44 @@ async function launchRow(x, index, kind) {
       launchIcons.set(x.target.toLowerCase(), icon);
     }
   }
-  return { name: x.name, target: x.target, kind, icon, index };
+  return { name: x.name, target: x.target, kind, icon, index, cat: x.cat };
 }
-// 加程式或檔案、加資料夾：跳選擇視窗；取消回 null
-ipcMain.handle('launch:add', async (_, dir) => {
+// 加程式或檔案、加資料夾：跳選擇視窗；取消回 null。to：放進哪個分類（D226）
+ipcMain.handle('launch:add', async (_, dir, to) => {
   const p = await pickLaunch(win, !!dir);
-  return p ? launchAdd(p) : null;
+  return p ? launchAdd(p, '', to) : null;
 });
-ipcMain.handle('launch:addUrl', (_, name, url) => launchAdd(launchUrl(url), name));
+ipcMain.handle('launch:addUrl', (_, name, url, to) => launchAdd(launchUrl(url), name, to));
 // 從檔案總管拖進來的（好幾個）：找不到的不加；回 { added: [名稱], dup: [名稱] }
-ipcMain.handle('launch:addPaths', async (_, paths) => {
-  const r = { added: [], dup: [] };
+ipcMain.handle('launch:addPaths', async (_, paths, to) => {
+  const list = [];
   for (const p of Array.isArray(paths) ? paths : []) {
     if (typeof p !== 'string' || !path.isAbsolute(p) || (await launchKind(p)) === 'missing') continue;
-    const a = await launchAdd(path.resolve(p));
-    (a.dup ? r.dup : r.added).push(a.name);
+    const target = path.resolve(p);
+    list.push({ name: await launchName(target), target });
   }
-  return r;
+  return launchPut(list, to);
 });
 // 編輯：名稱（空的照預設）；網址的那筆可以改網址。預設名稱要等（D179）：等完再對一次清單，等的時候被改過就照常拒絕
 ipcMain.handle('launch:edit', async (_, i, target, v) => {
-  launchAt(i, target);
+  lp.at(launchAll(), i, target);
   const t = LAUNCH_URL_RE.test(target) && v && v.url !== undefined ? launchUrl(v.url) : target;
   const n = String((v && v.name) || '').trim() || await launchName(t);
-  const list = launchAt(i, target);
-  if (t !== target && list.some((x, j) => j !== i && launchSame(x.target, t))) throw new Error(L('這個網址已經在常用裡了'));
-  setLaunchItems(list.map((x, j) => (j === i ? { name: n, target: t } : x)));
+  launchWrite(LK('常用編輯'), st => {
+    if (t !== target && st.items.some((x, j) => j !== i && launchSame(x.target, t))) throw new Error(L('這個網址已經在常用裡了'));
+    return lp.edit(st, i, target, { name: n, target: t });
+  });
 });
-ipcMain.handle('launch:remove', (_, i, target) => setLaunchItems(launchAt(i, target).filter((_x, j) => j !== i)));   // 從清單拿掉：檔案、資料夾不動
-// 調順序：搬到第 to 筆
-ipcMain.handle('launch:move', (_, i, target, to) => {
-  const list = [...launchAt(i, target)];
-  if (!Number.isInteger(to) || to < 0 || to >= list.length) throw new Error(L('常用的清單變了，請再按一次'));
-  list.splice(to, 0, ...list.splice(i, 1));
-  setLaunchItems(list);
-});
+ipcMain.handle('launch:remove', (_, i, target) => launchWrite(LK('常用拿掉'), st => lp.remove(st, i, target)));   // 從清單拿掉：檔案、資料夾不動
+ipcMain.handle('launch:move', (_, i, target, to) => launchWrite(LK('常用搬移'), st => lp.move(st, i, target, to)));   // 調順序、換分類：to 是 { cat, raw, at }（D226）
+// 分類（D226）：c 是 { cat, raw }
+ipcMain.handle('launchCat:add', (_, name) => launchWrite(LK('常用新增分類'), st => lp.addCat(st, name)));
+ipcMain.handle('launchCat:rename', (_, c, name) => launchWrite(LK('常用分類改名'), st => lp.renameCat(st, c, name)));
+ipcMain.handle('launchCat:delete', (_, c) => launchWrite(LK('常用刪除分類'), st => lp.deleteCat(st, c)));
+ipcMain.handle('launchCat:move', (_, c, to) => launchWrite(LK('常用分類搬移'), st => lp.moveCat(st, c, to)));   // 整段搬成第 to 個
 // 開：測試帶 --open-log 時寫路徑、網址不真的開
 ipcMain.handle('launch:open', async (_, i, target) => {
-  const t = launchAt(i, target)[i].target;
+  const t = lp.at(launchAll(), i, target).target;
   if (LAUNCH_URL_RE.test(t)) return openOut(t);
   if ((await launchKind(t)) === 'missing') throw new Error(L('找不到「{path}」（被搬走、刪掉，或隨身碟沒插？）', { path: t }));   // 斷線的網路路徑也不卡住主程序（D179）
   const err = await sys.openPath(t);
@@ -1130,7 +1153,7 @@ ipcMain.handle('launch:open', async (_, i, target) => {
 });
 // 右鍵「在檔案總管中顯示」：打開它在的資料夾、選到它
 ipcMain.handle('launch:reveal', async (_, i, target) => {
-  const t = launchAt(i, target)[i].target;
+  const t = lp.at(launchAll(), i, target).target;
   if (LAUNCH_URL_RE.test(t) || (await launchKind(t)) === 'missing') throw new Error(L('找不到「{path}」（被搬走、刪掉，或隨身碟沒插？）', { path: t }));
   sys.showItemInFolder(t);
 });
