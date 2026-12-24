@@ -59,8 +59,8 @@ const TICKET_RE = /(?<![A-Za-z0-9])[WBP][A-Za-z0-9]{2,5}20\d{6}\d{3}(?:-\d+)?(?!
 
 /* 程式代號（見 開發筆記 D017）
    開頭那個英數詞：4 字以上、含大寫或數字（排掉 mail、update 這種全小寫英文字）
-   其他位置：要長得像代號——英文接 3 位以上數字（CWIN301020、eWCH3050），或中間有底線（TX_GetInvoiceNumber）
-   兩種都排掉：連續 8 位以上數字（發票號碼、工單號、單號）、底線開頭或結尾（CPAAPP_ 這種名稱片段） */
+   其他位置：要長得像代號——英文接 3 位以上數字（DMIN501020、eEXP4050），或中間有底線（FN_GetOrderNumber）
+   兩種都排掉：連續 8 位以上數字（發票號碼、工單號、單號）、底線開頭或結尾（TAXAPP_ 這種名稱片段） */
 function isCodeToken(tok, atStart) {
   if (tok.length < 4 || !/^[A-Za-z]/.test(tok)) return false;
   if (/\d{8,}/.test(tok) || /^_|_$/.test(tok)) return false;
@@ -69,7 +69,7 @@ function isCodeToken(tok, atStart) {
 }
 
 /* 人名：「兩個中文字＋問題」，前面要是行首、空白、英文或「看／查」（見 開發筆記 D017）
-   「稅額修改問題」的「修改」前面是中文，不算 */
+   「金額修改問題」的「修改」前面是中文，不算 */
 const PERSON_RE = /(?:^|[\sA-Za-z\-看查])([一-鿿]{2})\s*問題/g;
 
 /* 事件編號 ^數字：跨天的同一件事用它串起來（見 開發筆記 D022） */
@@ -86,7 +86,7 @@ function headMeta(text) {
 
   const tickets = [...title.matchAll(TICKET_RE)].map(x => x[0]);
 
-  // 方括號裡的是欄位名（[MF10159]），不算代號
+  // 方括號裡的是欄位名（[AA20001]），不算代號
   const scan = title.replace(/\[[^\]]*\]/g, ' ');
   const codes = [];
   for (const x of scan.matchAll(/[A-Za-z0-9_]+/g)) {
@@ -123,7 +123,7 @@ function isBareHead(meta) {
 }
 
 /* 標題開頭的「代號＋程式名稱」（自動補完用，見 開發筆記 D031）
-   行首不是代號回 null。名稱是代號後面第一段字，黏在後面的 BUG／BB 去掉（「銷項發票開立作業(賀眾)BUG」）；
+   行首不是代號回 null。名稱是代號後面第一段字，黏在後面的 BUG／BB 去掉（「銷項發票開立作業(甲公司)BUG」）；
    括號算名稱的一部分。那段是類型字、「XX問題」、有句讀、或本身是另一支代號，就當沒有名稱（name 是空字串）。
    text 是要補進標題的字：代號和名稱中間有空白（舊檔有 Tab、兩個空白的）一律變一個空白，原本黏著的照黏 */
 function leadCodeName(meta) {

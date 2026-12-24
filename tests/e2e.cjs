@@ -321,67 +321,67 @@ async function run(tmpRoot) {
     ok('E25 內容少時不留空白', gaps.every(g => g >= 0 && g < 40), `已處理、待處理底下的空白：${gaps.join('、')}px`);
     const formH = (await win.locator('#newForm').boundingBox()).height;
     ok('E25 空出來的給輸入區', formH > 300, `輸入區高度 ${formH}px`);
-    ok('E1 待處理列出 待辦.md 的每一筆', await waitFor(async () => same(await todoTitles(), ['週報', '-MAIL 趙縈問題 APP閃退->請單位交資料', 'CWIN301021 銷退單 先[MF10159]折讓證明日期後[DT10024]單據日期'])),
+    ok('E1 待處理列出 待辦.md 的每一筆', await waitFor(async () => same(await todoTitles(), ['週報', '-MAIL 志明問題 APP閃退->請單位交資料', 'DMIN501021 銷退單 先[AA20001]收件日期後[BB20002]單據日期'])),
       JSON.stringify(await todoTitles()));
 
     // E2：直接記成已處理
     ok('E2 前提：今天原本沒有檔', !fs.existsSync(todayFile));
-    await addNew('CWMM3030 備料調撥 BUG', '材料彙總，請將「備料散裝數量」欄位拿掉', '#addDone');
-    const want2 = 'CWMM3030 備料調撥 BUG\n\t材料彙總，請將「備料散裝數量」欄位拿掉\n';
+    await addNew('DMMM2040 備料調撥 BUG', '材料彙總，請將「備註數量」欄位拿掉', '#addDone');
+    const want2 = 'DMMM2040 備料調撥 BUG\n\t材料彙總，請將「備註數量」欄位拿掉\n';
     ok('E2 按「＋ 已處理」：寫進今天的檔', await waitFor(() => readN(todayFile) === want2), JSON.stringify(readN(todayFile)));
-    ok('E2 卡片出現在上面、表單清空', await waitFor(async () => (await doneTitles()).includes('CWMM3030 備料調撥 BUG') && (await win.inputValue('#newTitle')) === ''));
+    ok('E2 卡片出現在上面、表單清空', await waitFor(async () => (await doneTitles()).includes('DMMM2040 備料調撥 BUG') && (await win.inputValue('#newTitle')) === ''));
 
     // E13：今天的已處理 + 更新
-    await addUpdate(cardOf(today, 'CWMM3030 備料調撥 BUG'), '小童說先不改');
-    ok('E13 今天的已處理加後續：接在同一筆底下', await waitFor(() => readN(todayFile) === want2 + '\t->小童說先不改\n'), JSON.stringify(readN(todayFile)));
+    await addUpdate(cardOf(today, 'DMMM2040 備料調撥 BUG'), '小李說先不改');
+    ok('E13 今天的已處理加後續：接在同一筆底下', await waitFor(() => readN(todayFile) === want2 + '\t->小李說先不改\n'), JSON.stringify(readN(todayFile)));
 
     // E20、E21：快捷鍵——內文按 Ctrl+Enter 加到待處理；標題按 Ctrl+Shift+Enter 直接加到已處理
     const todo0 = readN(todoFile);
-    await win.fill('#newTitle', '問小童備料排序');
+    await win.fill('#newTitle', '問小李備料排序');
     await win.press('#newTitle', 'Enter');
     await win.fill('#newBody', '要不要加明細 grid 排序');
     await win.press('#newBody', 'Control+Enter');
-    const todo1 = todo0 + '問小童備料排序\n\t要不要加明細 grid 排序\n';
+    const todo1 = todo0 + '問小李備料排序\n\t要不要加明細 grid 排序\n';
     ok('E20 Ctrl+Enter：加到待處理（寫進 待辦.md）', await waitFor(() => readN(todoFile) === todo1), JSON.stringify(readN(todoFile)));
-    ok('E20 卡片出現在下面', await waitFor(async () => (await todoTitles()).includes('問小童備料排序')));
+    ok('E20 卡片出現在下面', await waitFor(async () => (await todoTitles()).includes('問小李備料排序')));
     await win.fill('#newTitle', '查新人程式');
     await win.press('#newTitle', 'Control+Shift+Enter');
-    ok('E21 Ctrl+Shift+Enter：加到今天的已處理', await waitFor(() => (readN(todayFile) || '').endsWith('\t->小童說先不改\n查新人程式\n')), JSON.stringify(readN(todayFile)));
+    ok('E21 Ctrl+Shift+Enter：加到今天的已處理', await waitFor(() => (readN(todayFile) || '').endsWith('\t->小李說先不改\n查新人程式\n')), JSON.stringify(readN(todayFile)));
     ok('E21 待處理沒有多那筆', readN(todoFile) === todo1, JSON.stringify(readN(todoFile)));
 
-    // E27：標題自動補完（見 開發筆記 D031）——E2 剛記的「CWMM3030 備料調撥」比 09-11 的「備料維護」新，要補它
+    // E27：標題自動補完（見 開發筆記 D031）——E2 剛記的「DMMM2040 備料調撥」比 09-11 的「備料維護」新，要補它
     const ghostOf = sel => win.$eval(`${sel} + .ghost .rest`, e => e.textContent);
     const focused = () => win.evaluate(() => document.activeElement.id);
-    await win.fill('#newTitle', 'cwmm');
-    ok('E27 打代號開頭：灰字補上最近用過的「代號＋程式名稱」（剛新增的也算）', await waitFor(async () => (await ghostOf('#newTitle')) === '3030 備料調撥'),
+    await win.fill('#newTitle', 'dmmm');
+    ok('E27 打代號開頭：灰字補上最近用過的「代號＋程式名稱」（剛新增的也算）', await waitFor(async () => (await ghostOf('#newTitle')) === '2040 備料調撥'),
       JSON.stringify(await ghostOf('#newTitle')));
     await win.press('#newTitle', 'Tab');
-    ok('E27 Tab 收下：換成原本的寫法、游標還在標題', await waitFor(async () => (await win.inputValue('#newTitle')) === 'CWMM3030 備料調撥') && (await focused()) === 'newTitle',
+    ok('E27 Tab 收下：換成原本的寫法、游標還在標題', await waitFor(async () => (await win.inputValue('#newTitle')) === 'DMMM2040 備料調撥') && (await focused()) === 'newTitle',
       `${await win.inputValue('#newTitle')} / ${await focused()}`);
     ok('E27 收下後灰字消失', await waitFor(async () => (await ghostOf('#newTitle')) === ''), JSON.stringify(await ghostOf('#newTitle')));
-    await win.fill('#newTitle', '秀屏問題');
+    await win.fill('#newTitle', '秀英問題');
     await sleep(200);
     ok('E27 對不上的沒有灰字', (await ghostOf('#newTitle')) === '', JSON.stringify(await ghostOf('#newTitle')));
     await win.press('#newTitle', 'Tab');
-    ok('E27 沒有灰字時 Tab 照舊跳到內文、標題不變', (await focused()) === 'newBody' && (await win.inputValue('#newTitle')) === '秀屏問題',
+    ok('E27 沒有灰字時 Tab 照舊跳到內文、標題不變', (await focused()) === 'newBody' && (await win.inputValue('#newTitle')) === '秀英問題',
       `${await focused()} / ${await win.inputValue('#newTitle')}`);
-    await win.fill('#newTitle', 'CWMM3030 備料維');
+    await win.fill('#newTitle', 'DMMM2040 備料維');
     ok('E27 名稱打到一半也補', await waitFor(async () => (await ghostOf('#newTitle')) === '護'), JSON.stringify(await ghostOf('#newTitle')));
     // 只送 keydown：真的按鍵放開時的 keyup 也會重算灰字，會蓋過「新增完要自己清灰字」有沒有做
     await win.dispatchEvent('#newTitle', 'keydown', { key: 'Enter', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true });
-    ok('E27 有灰字時直接新增：照打的字記，灰字跟著清掉', await waitFor(() => (readN(todayFile) || '').endsWith('\nCWMM3030 備料維\n'))
+    ok('E27 有灰字時直接新增：照打的字記，灰字跟著清掉', await waitFor(() => (readN(todayFile) || '').endsWith('\nDMMM2040 備料維\n'))
       && await waitFor(async () => (await win.inputValue('#newTitle')) === '' && (await ghostOf('#newTitle')) === ''),
       `${JSON.stringify(readN(todayFile))} / 灰字 ${JSON.stringify(await ghostOf('#newTitle'))}`);
 
     // E42：提示清單（見 開發筆記 D054）——打字就跳出來、↑↓ 選、Tab／按過 ↑↓ 的 Enter 收下、Esc 關、Ctrl+Space 叫出來；內文一行一行補
-    // 「CWIN301021 銷退單」開頭的標題有 3 行（01-15、01-22、待辦.md），比今天的 CWMM3030 舊但用得多
+    // 「DMIN501021 銷退單」開頭的標題有 3 行（01-15、01-22、待辦.md），比今天的 DMMM2040 舊但用得多
     const opts = () => win.$$eval('#suggest:not([hidden]) .opt .txt', es => es.map(e => e.textContent));
     const optOn = () => win.$eval('#suggest .opt.on .txt', e => e.textContent).catch(() => null);
     const listShown = () => win.isVisible('#suggest');
-    await win.fill('#newTitle', 'cw');
+    await win.fill('#newTitle', 'dm');
     ok('E42 打字就跳出清單；用過越多次越前面（不是最近用的）', await waitFor(async () => same((await opts()).slice(0, 2),
-      ['CWIN301021 銷退單', 'CWIN301021 銷退單 先[MF10159]折讓證明日期後[DT10024]單據日期'])), JSON.stringify(await opts()));
-    ok('E42 灰字預覽選中的那個', (await optOn()) === 'CWIN301021 銷退單' && (await ghostOf('#newTitle')) === 'IN301021 銷退單',
+      ['DMIN501021 銷退單', 'DMIN501021 銷退單 先[AA20001]收件日期後[BB20002]單據日期'])), JSON.stringify(await opts()));
+    ok('E42 灰字預覽選中的那個', (await optOn()) === 'DMIN501021 銷退單' && (await ghostOf('#newTitle')) === 'IN501021 銷退單',
       `${await optOn()} / ${JSON.stringify(await ghostOf('#newTitle'))}`);
     const o1 = await opts();
     await win.press('#newTitle', 'ArrowDown');
@@ -392,32 +392,32 @@ async function run(tmpRoot) {
     await win.press('#newTitle', 'Enter');
     ok('E42 按過 ↑↓ 之後 Enter 收下：游標留在標題、清單關掉', await waitFor(async () => (await win.inputValue('#newTitle')) === o1[o1.length - 1])
       && (await focused()) === 'newTitle' && !(await listShown()), `${await win.inputValue('#newTitle')} / ${await focused()}`);
-    await win.fill('#newTitle', 'cw');
+    await win.fill('#newTitle', 'dm');
     await waitFor(listShown);
     await win.press('#newTitle', 'Enter');
     ok('E42 沒按過 ↑↓ 的 Enter 照舊換到內文、標題照打的字', await waitFor(async () => (await focused()) === 'newBody')
-      && (await win.inputValue('#newTitle')) === 'cw' && !(await listShown()), `${await focused()} / ${await win.inputValue('#newTitle')}`);
-    await win.fill('#newTitle', 'cw');
+      && (await win.inputValue('#newTitle')) === 'dm' && !(await listShown()), `${await focused()} / ${await win.inputValue('#newTitle')}`);
+    await win.fill('#newTitle', 'dm');
     await waitFor(listShown);
     await win.press('#newTitle', 'Escape');
-    ok('E42 Esc 關掉清單和灰字，字不動', !(await listShown()) && (await ghostOf('#newTitle')) === '' && (await win.inputValue('#newTitle')) === 'cw');
+    ok('E42 Esc 關掉清單和灰字，字不動', !(await listShown()) && (await ghostOf('#newTitle')) === '' && (await win.inputValue('#newTitle')) === 'dm');
     await win.press('#newTitle', 'Control+Space');
     ok('E42 Ctrl+Space 叫出來', await waitFor(listShown));
     await win.click('#suggest .opt:nth-child(2)');
     ok('E42 點一下收下、游標還在標題', await waitFor(async () => (await win.inputValue('#newTitle')) === o1[1]) && (await focused()) === 'newTitle' && !(await listShown()),
       `${await win.inputValue('#newTitle')} / ${await focused()}`);
     await win.fill('#newTitle', '銷退');
-    ok('E42 中間對得上的也列；開頭對不上的沒有灰字', await waitFor(async () => (await opts()).includes('CWIN301021 銷退單')) && (await ghostOf('#newTitle')) === '',
+    ok('E42 中間對得上的也列；開頭對不上的沒有灰字', await waitFor(async () => (await opts()).includes('DMIN501021 銷退單')) && (await ghostOf('#newTitle')) === '',
       `${JSON.stringify(await opts())} / ${JSON.stringify(await ghostOf('#newTitle'))}`);
-    // 內文：「->雅琪問台應看看」寫在這個標題底下；「->小童說先不改」比較新（今天）但在別的標題底下
+    // 內文：「->美玲問總務看看」寫在這個標題底下；「->小李說先不改」比較新（今天）但在別的標題底下
     const areaGhost = () => win.$eval('.ghostArea', e => (e.hidden ? '' : e.querySelector('.rest').textContent));
-    await win.fill('#newTitle', '雅琦問題：發票作廢後又產生一次作廢的XML');
+    await win.fill('#newTitle', '美玲問題：發票作廢後又寄出一次作廢的通知');
     await win.fill('#newBody', '第一行\n\t->');
-    ok('E42 內文：補游標那一行，同一個標題底下寫過的排前面', await waitFor(async () => same((await opts()).slice(0, 2), ['->雅琪問台應看看', '->小童說先不改'])),
+    ok('E42 內文：補游標那一行，同一個標題底下寫過的排前面', await waitFor(async () => same((await opts()).slice(0, 2), ['->美玲問總務看看', '->小李說先不改'])),
       JSON.stringify(await opts()));
-    ok('E42 內文也有灰字', await waitFor(async () => (await areaGhost()) === '雅琪問台應看看'), JSON.stringify(await areaGhost()));
+    ok('E42 內文也有灰字', await waitFor(async () => (await areaGhost()) === '美玲問總務看看'), JSON.stringify(await areaGhost()));
     await win.press('#newBody', 'Tab');
-    ok('E42 內文 Tab 收下：只換掉那一行、縮排留著', await waitFor(async () => (await win.inputValue('#newBody')) === '第一行\n\t->雅琪問台應看看') && !(await listShown())
+    ok('E42 內文 Tab 收下：只換掉那一行、縮排留著', await waitFor(async () => (await win.inputValue('#newBody')) === '第一行\n\t->美玲問總務看看') && !(await listShown())
       && (await areaGhost()) === '', JSON.stringify(await win.inputValue('#newBody')));
     await win.fill('#newBody', '->');
     await waitFor(listShown);
@@ -431,8 +431,8 @@ async function run(tmpRoot) {
     await win.fill('#newTitle', '');
 
     // E17：待處理 + 更新 → 接在底下、帶今天日期
-    await addUpdate(cardOf('todo', '問小童備料排序'), '已問，等回覆');
-    ok('E17 待處理的進展：接在那筆底下、帶日期', await waitFor(() => readN(todoFile).includes(`問小童備料排序\n\t要不要加明細 grid 排序\n\t->${mmdd} 已問，等回覆\n`)),
+    await addUpdate(cardOf('todo', '問小李備料排序'), '已問，等回覆');
+    ok('E17 待處理的進展：接在那筆底下、帶日期', await waitFor(() => readN(todoFile).includes(`問小李備料排序\n\t要不要加明細 grid 排序\n\t->${mmdd} 已問，等回覆\n`)),
       JSON.stringify(readN(todoFile)));
 
     // E7：待回覆一鍵切換（不用下拉，見 開發筆記 D025）；按鈕緊接在標題後面（D090）
@@ -443,52 +443,52 @@ async function run(tmpRoot) {
       return Math.round(c.querySelector('button.wait').getBoundingClientRect().left - r.getBoundingClientRect().right);
     });
     ok('E7 「待回覆」緊接在標題後面（不在最右邊）', waitGap >= 0 && waitGap <= 12, `標題右邊到按鈕 ${waitGap}px`);
-    await cardOf('todo', '問小童備料排序').locator('button.wait').click();
-    ok('E7 點一下標成待回覆：行尾跟著變', await waitFor(() => readN(todoFile).split('\n').includes('問小童備料排序 [待回覆]')), JSON.stringify(readN(todoFile)));
-    ok('E7 按鈕亮起來', await waitFor(async () => /\bon\b/.test(await cardOf('todo', '問小童備料排序').locator('button.wait').getAttribute('class'))));
-    await cardOf('todo', '問小童備料排序').locator('button.wait').click();
-    ok('E7 再點一下取消：行尾拿掉', await waitFor(() => readN(todoFile).split('\n').includes('問小童備料排序')), JSON.stringify(readN(todoFile)));
+    await cardOf('todo', '問小李備料排序').locator('button.wait').click();
+    ok('E7 點一下標成待回覆：行尾跟著變', await waitFor(() => readN(todoFile).split('\n').includes('問小李備料排序 [待回覆]')), JSON.stringify(readN(todoFile)));
+    ok('E7 按鈕亮起來', await waitFor(async () => /\bon\b/.test(await cardOf('todo', '問小李備料排序').locator('button.wait').getAttribute('class'))));
+    await cardOf('todo', '問小李備料排序').locator('button.wait').click();
+    ok('E7 再點一下取消：行尾拿掉', await waitFor(() => readN(todoFile).split('\n').includes('問小李備料排序')), JSON.stringify(readN(todoFile)));
 
     // E8：標題中間有方括號
-    const br = 'CWIN301021 銷退單 先[MF10159]折讓證明日期後[DT10024]單據日期';
+    const br = 'DMIN501021 銷退單 先[AA20001]收件日期後[BB20002]單據日期';
     const beforeBr = readN(todoFile);
-    await cardOf('todo', '折讓證明日期').locator('button.wait').click();
+    await cardOf('todo', '收件日期').locator('button.wait').click();
     ok('E8 只動行尾', await waitFor(() => readN(todoFile).split('\n').includes(br + ' [待回覆]')), readN(todoFile));
     ok('E8 標題中間的方括號、其他行都沒變', readN(todoFile).replace(br + ' [待回覆]', br) === beforeBr, readN(todoFile));
 
     // E18：處理完 → 整筆搬到今天的已處理
-    await cardOf('todo', '問小童備料排序').locator('button.done').click();
-    ok('E18 處理完：從 待辦.md 拿掉', await waitFor(() => !readN(todoFile).includes('問小童備料排序')), readN(todoFile));
-    ok('E18 處理完：整筆（含進展）接在今天的檔最後', await waitFor(() => (readN(todayFile) || '').endsWith(`問小童備料排序\n\t要不要加明細 grid 排序\n\t->${mmdd} 已問，等回覆\n`)),
+    await cardOf('todo', '問小李備料排序').locator('button.done').click();
+    ok('E18 處理完：從 待辦.md 拿掉', await waitFor(() => !readN(todoFile).includes('問小李備料排序')), readN(todoFile));
+    ok('E18 處理完：整筆（含進展）接在今天的檔最後', await waitFor(() => (readN(todayFile) || '').endsWith(`問小李備料排序\n\t要不要加明細 grid 排序\n\t->${mmdd} 已問，等回覆\n`)),
       JSON.stringify(readN(todayFile)));
-    ok('E18 卡片從下面移到上面', await waitFor(async () => (await doneTitles()).includes('問小童備料排序') && !(await todoTitles()).includes('問小童備料排序')));
+    ok('E18 卡片從下面移到上面', await waitFor(async () => (await doneTitles()).includes('問小李備料排序') && !(await todoTitles()).includes('問小李備料排序')));
 
     // E4：點日期；待處理不分哪一天，一直都在
     await win.click('#dayList button[data-date="2026-01-22"]');
-    ok('E4 點日期清單的某一天，上面顯示那天的已處理', await waitFor(async () => same(await doneTitles(), ['CWIN301021 銷退單 BUG', '雅琦問題：發票作廢後又產生一次作廢的XML'])),
+    ok('E4 點日期清單的某一天，上面顯示那天的已處理', await waitFor(async () => same(await doneTitles(), ['DMIN501021 銷退單 BUG', '美玲問題：發票作廢後又寄出一次作廢的通知'])),
       JSON.stringify(await doneTitles()));
     ok('E4 待處理照樣在', (await todoTitles()).includes('週報'), JSON.stringify(await todoTitles()));
 
     // E3：外部改檔（接在 E4 後面：畫面上已經確定是舊內容）
-    fs.appendFileSync(f0122, 'CWIN5890 寄庫批次開帳作業\n\t外部加的\n');
-    ok('E3 外部改檔，卡片不用重開就更新', await waitFor(async () => (await doneTitles()).includes('CWIN5890 寄庫批次開帳作業')), JSON.stringify(await doneTitles()));
+    fs.appendFileSync(f0122, 'DMIN5890 批次開帳作業\n\t外部加的\n');
+    ok('E3 外部改檔，卡片不用重開就更新', await waitFor(async () => (await doneTitles()).includes('DMIN5890 批次開帳作業')), JSON.stringify(await doneTitles()));
 
     // E19：看過去某一天時按處理完 → 搬進那一天
-    await cardOf('todo', '趙縈問題').locator('button.done').click();
-    ok('E19 處理完搬進正在看的那一天', await waitFor(() => readN(f0122).endsWith('-MAIL 趙縈問題 APP閃退->請單位交資料\n')), JSON.stringify(readN(f0122)));
+    await cardOf('todo', '志明問題').locator('button.done').click();
+    ok('E19 處理完搬進正在看的那一天', await waitFor(() => readN(f0122).endsWith('-MAIL 志明問題 APP閃退->請單位交資料\n')), JSON.stringify(readN(f0122)));
 
     // E12：過去的已處理 + 更新 → 今天另記一筆、用 ^1 串起來
-    const yq = '雅琦問題：發票作廢後又產生一次作廢的XML';
-    await addUpdate(cardOf('2026-01-22', yq), '台應說是排程重送');
+    const yq = '美玲問題：發票作廢後又寄出一次作廢的通知';
+    await addUpdate(cardOf('2026-01-22', yq), '總務說是排程重送');
     ok('E12 原本那筆加上 ^1', await waitFor(() => readN(f0122).split('\n').includes(yq + ' ^1')), readN(f0122));
-    ok('E12 今天另記一筆同編號', await waitFor(() => readN(todayFile).endsWith(yq + ' ^1\n\t->台應說是排程重送\n')), readN(todayFile));
+    ok('E12 今天另記一筆同編號', await waitFor(() => readN(todayFile).endsWith(yq + ' ^1\n\t->總務說是排程重送\n')), readN(todayFile));
 
     // E145：接著 E12——01-22 那筆已經有 ^1、沒標記（不會再經過加編號、搬標記那兩步的檢查），+ 更新打字中那筆在外面被改過（打字中外部改檔不重畫，畫面還是舊的）：
     // 提示被改過、兩個檔都不寫（main.js 的 addUpdate 用 entries.js 的 locate 檢查，見 開發筆記 D187）。之後把檔改回來，後面的案例照舊
     const raw0122 = fs.readFileSync(f0122, 'utf8'), todayWas145 = readN(todayFile);
     await cardOf('2026-01-22', yq).locator('button.upd').click();
     await cardOf('2026-01-22', yq).locator('.upd-text').fill('外面改過了');
-    const out0122 = raw0122.replace('->雅琪問台應看看', '->雅琪問台應看看（外面改的）');
+    const out0122 = raw0122.replace('->美玲問總務看看', '->美玲問總務看看（外面改的）');
     fs.writeFileSync(f0122, out0122);
     await sleep(400);   // 監看的通知來過（打字中，中間不重畫）
     await cardOf('2026-01-22', yq).locator('.upd-text').press('Enter');
@@ -499,7 +499,7 @@ async function run(tmpRoot) {
     fs.writeFileSync(f0122, raw0122);
     ok('E145 改回來：畫面跟著換回來', await waitFor(async () => {
       const t = await cardOf('2026-01-22', yq).textContent().catch(() => '');
-      return t.includes('->雅琪問台應看看') && !t.includes('外面改的');
+      return t.includes('->美玲問總務看看') && !t.includes('外面改的');
     }));
 
     // E15：事件時間軸
@@ -517,12 +517,12 @@ async function run(tmpRoot) {
         lines: [...p.querySelectorAll('.line')].map(x => x.textContent), beforeBody: !!p.nextElementSibling && p.nextElementSibling.matches('.body'),
         muted: getComputedStyle(p).color === getComputedStyle(b.querySelector('.chip.event')).color };
     });
-    const yqPrior = { dates: ['01-22（四）'], titles: 0, lines: ['->雅琪問台應看看'], beforeBody: true, muted: true };
+    const yqPrior = { dates: ['01-22（四）'], titles: 0, lines: ['->美玲問總務看看'], beforeBody: true, muted: true };
     ok('E132 事件時間軸不帶前情', (await win.$$('#results .prior')).length === 0);
     await win.click(`#dayList button[data-date="${today}"]`);
     ok('E132 今天的已處理：^1 那筆帶 01-22 那筆的內容、標日期、標題一樣不寫、接在自己的內容前面、淡色', await waitFor(async () => same(await priorOf(yqOf('#cards', today)), yqPrior)),
       JSON.stringify(await priorOf(yqOf('#cards', today)).catch(e => e.message)));
-    await win.fill('#q', '發票作廢後又產生一次作廢的XML');
+    await win.fill('#q', '發票作廢後又寄出一次作廢的通知');
     await win.press('#q', 'Enter');
     ok('E132 搜尋結果：今天那筆帶、01-22 那筆（第一筆）不帶', await waitFor(async () => same(await priorOf(yqOf('#results', today)), yqPrior) && (await priorOf(yqOf('#results', '2026-01-22'))) === null),
       JSON.stringify([await priorOf(yqOf('#results', today)).catch(e => e.message), await priorOf(yqOf('#results', '2026-01-22')).catch(e => e.message)]));
@@ -531,7 +531,7 @@ async function run(tmpRoot) {
     await win.click('#backBtn');
 
     // E5：搜尋
-    await win.fill('#q', '強制結案');
+    await win.fill('#q', '手動結案');
     await win.press('#q', 'Enter');
     ok('E5 搜尋只出現在內容裡的字', await waitFor(async () => same(await resultSrcs(), ['2026-09-11'])), JSON.stringify(await resultSrcs()));
     await win.click('#results .card button.src');
@@ -546,11 +546,11 @@ async function run(tmpRoot) {
     };
     const f0911 = path.join(data, dayPath('2026-09-11'));
     const raw0911 = fs.readFileSync(f0911);
-    const edited0911 = Buffer.from(raw0911.toString('utf8').replace('強制結案', '強迫結案'), 'utf8');
+    const edited0911 = Buffer.from(raw0911.toString('utf8').replace('手動結案', '自動結案'), 'utf8');
     ok('E48 前提：改過的舊檔大小一樣、字不一樣', edited0911.length === raw0911.length && !edited0911.equals(raw0911));
     fs.writeFileSync(f0911, edited0911);
-    ok('E48 外面改了舊的日子：舊字搜不到', await searched('強制結案', []), `${await headTitle()} ${JSON.stringify(await resultSrcs())}`);
-    ok('E48 外面改了舊的日子：新字搜得到', await searched('強迫結案', ['2026-09-11']), `${await headTitle()} ${JSON.stringify(await resultSrcs())}`);
+    ok('E48 外面改了舊的日子：舊字搜不到', await searched('手動結案', []), `${await headTitle()} ${JSON.stringify(await resultSrcs())}`);
+    ok('E48 外面改了舊的日子：新字搜得到', await searched('自動結案', ['2026-09-11']), `${await headTitle()} ${JSON.stringify(await resultSrcs())}`);
     const f0303 = path.join(data, dayPath('2026-03-03'));
     fs.mkdirSync(path.dirname(f0303), { recursive: true });
     fs.writeFileSync(f0303, '外面加的一天\n\t這天才有的字E48加\n');
@@ -558,14 +558,14 @@ async function run(tmpRoot) {
     fs.rmSync(f0303);
     ok('E48 外面刪掉那天：搜不到', await searched('這天才有的字', []), `${await headTitle()} ${JSON.stringify(await resultSrcs())}`);
     fs.writeFileSync(f0911, raw0911);
-    ok('E48 改回來：舊字又搜得到', await searched('強制結案', ['2026-09-11']), `${await headTitle()} ${JSON.stringify(await resultSrcs())}`);
+    ok('E48 改回來：舊字又搜得到', await searched('手動結案', ['2026-09-11']), `${await headTitle()} ${JSON.stringify(await resultSrcs())}`);
     await win.click('#results .card button.src');
     ok('E48 回到那天', await waitFor(async () => (await headTitle()).startsWith('2026-09-11')), await headTitle());
 
     // E6：代號時間軸
-    const want6 = srch.timelineByCode(srch.buildIndex(readSources(data)), 'CWMM3030').map(x => x.src);
-    ok('E6 前提：CWMM3030 跨了好幾天', want6.length >= 2, JSON.stringify(want6));
-    await cardOf('2026-09-11', 'CWMM3030').locator('button.chip.code', { hasText: 'CWMM3030' }).click();
+    const want6 = srch.timelineByCode(srch.buildIndex(readSources(data)), 'DMMM2040').map(x => x.src);
+    ok('E6 前提：DMMM2040 跨了好幾天', want6.length >= 2, JSON.stringify(want6));
+    await cardOf('2026-09-11', 'DMMM2040').locator('button.chip.code', { hasText: 'DMMM2040' }).click();
     ok('E6 代號時間軸＝parser 算的、舊的在前', await waitFor(async () => same(await resultSrcs(), want6)), JSON.stringify(await resultSrcs()));
     await win.click('#backBtn');
     ok('E6 回到那天', await waitFor(async () => (await headTitle()).startsWith('2026-09-11') && (await win.isVisible('#todoBox'))), await headTitle());
@@ -680,24 +680,24 @@ async function run(tmpRoot) {
 
     // E14：刪除待處理（不跳詢問）
     const todoBeforeDel = readN(todoFile);
-    await cardOf('todo', '折讓證明日期').locator('button.del').click();
-    ok('E14 刪除待處理：待辦.md 沒有那筆', await waitFor(() => !readN(todoFile).includes('折讓證明日期')), readN(todoFile));
+    await cardOf('todo', '收件日期').locator('button.del').click();
+    ok('E14 刪除待處理：待辦.md 沒有那筆', await waitFor(() => !readN(todoFile).includes('收件日期')), readN(todoFile));
     ok('E14 刪除不跳詢問', dialogs === 0, `跳了 ${dialogs} 次`);
 
     // E24：Ctrl+Z 復原（見 開發筆記 D028）
     const undoKey = async () => { await win.click('#dayTitle'); await win.keyboard.press('Control+Z'); };
     await undoKey();
     ok('E24 Ctrl+Z 復原刪除：待辦.md 回到刪除前', await waitFor(() => readN(todoFile) === todoBeforeDel), readN(todoFile));
-    ok('E24 卡片回來了', await waitFor(async () => (await todoTitles()).some(t => t.includes('折讓證明日期'))), JSON.stringify(await todoTitles()));
+    ok('E24 卡片回來了', await waitFor(async () => (await todoTitles()).some(t => t.includes('收件日期'))), JSON.stringify(await todoTitles()));
     const viewDay = path.join(data, dayPath('2026-09-11'));
     const dayBeforeDone = readN(viewDay);
-    await cardOf('todo', '折讓證明日期').locator('button.done').click();
-    await waitFor(() => !readN(todoFile).includes('折讓證明日期'));
+    await cardOf('todo', '收件日期').locator('button.done').click();
+    await waitFor(() => !readN(todoFile).includes('收件日期'));
     await undoKey();
     ok('E24 Ctrl+Z 復原處理完：兩個檔都回到原本', await waitFor(() => readN(todoFile) === todoBeforeDel && readN(viewDay) === dayBeforeDone),
       JSON.stringify([readN(todoFile), readN(viewDay)]));
-    await cardOf('todo', '折讓證明日期').locator('button.del').click();
-    await waitFor(() => !readN(todoFile).includes('折讓證明日期'));
+    await cardOf('todo', '收件日期').locator('button.del').click();
+    await waitFor(() => !readN(todoFile).includes('收件日期'));
     const afterDel = readN(todoFile);
     fs.appendFileSync(todoFile, '外部加的待處理\n');
     await waitFor(async () => (await todoTitles()).includes('外部加的待處理'));
@@ -2508,7 +2508,7 @@ async function run(tmpRoot) {
     await win.keyboard.press('Escape');
     await win.click('#actJournal');   // 回到日記（D116 起再點「記事本」是收起記事清單）
     await waitFor(() => win.isVisible('#newTitle'));
-    await win.fill('#newTitle', 'cwmm');
+    await win.fill('#newTitle', 'dmmm');
     await waitFor(async () => (await ghostOf('#newTitle')) !== '');
     const gh = await win.evaluate(() => {
       const g = document.querySelector('#newTitle + .ghost'), cs = getComputedStyle(document.getElementById('newTitle'));
@@ -4331,16 +4331,16 @@ async function run(tmpRoot) {
     // E28：搜尋自動補完（見 開發筆記 D032）
     const qGhost = () => ghostOf('#q');
     const searchFor = async q => { await win.fill('#q', q); await win.press('#q', 'Enter'); await waitFor(async () => (await headTitle()).startsWith(`搜尋「${q}」`)); };
-    await win.fill('#q', 'cwmm');
-    ok('E28 打代號開頭：補成內容裡的代號', await waitFor(async () => (await qGhost()) === '3030'), JSON.stringify(await qGhost()));
+    await win.fill('#q', 'dmmm');
+    ok('E28 打代號開頭：補成內容裡的代號', await waitFor(async () => (await qGhost()) === '2040'), JSON.stringify(await qGhost()));
     await win.press('#q', 'Tab');
-    ok('E28 Tab 收下', await waitFor(async () => (await win.inputValue('#q')) === 'CWMM3030'), await win.inputValue('#q'));
-    await win.fill('#q', '雅');
-    ok('E28 人名也補', await waitFor(async () => (await qGhost()) === '琦'), JSON.stringify(await qGhost()));
-    await win.fill('#q', '雅琦 銷');
+    ok('E28 Tab 收下', await waitFor(async () => (await win.inputValue('#q')) === 'DMMM2040'), await win.inputValue('#q'));
+    await win.fill('#q', '美');
+    ok('E28 人名也補', await waitFor(async () => (await qGhost()) === '玲'), JSON.stringify(await qGhost()));
+    await win.fill('#q', '美玲 銷');
     ok('E28 補的是最後一個詞：程式名稱', await waitFor(async () => (await qGhost()) === '退單'), JSON.stringify(await qGhost()));
     await win.press('#q', 'Tab');
-    ok('E28 Tab 只換掉最後一個詞', await waitFor(async () => (await win.inputValue('#q')) === '雅琦 銷退單'), await win.inputValue('#q'));
+    ok('E28 Tab 只換掉最後一個詞', await waitFor(async () => (await win.inputValue('#q')) === '美玲 銷退單'), await win.inputValue('#q'));
     // 輸入法選字中：框裡已經有字，但還沒送出，不補
     const cdp = await win.context().newCDPSession(win);
     // 這兩條 2026-10-22 整輪跑偶爾紅過一次（單獨重複 40 次都綠），記下事件順序，再紅時看得出是不是選字被中斷（例如視窗失去焦點）
@@ -4351,33 +4351,33 @@ async function run(tmpRoot) {
       window.addEventListener('blur', () => window.__imeLog.push('window.blur'));
     });
     const imeLog = () => win.evaluate(() => window.__imeLog.join(' → '));
-    await win.fill('#q', '雅琦 ');
+    await win.fill('#q', '美玲 ');
     await cdp.send('Input.imeSetComposition', { text: '銷', selectionStart: 1, selectionEnd: 1 });
     await sleep(200);
-    ok('E28 輸入法選字中不顯示灰字', (await win.inputValue('#q')) === '雅琦 銷' && (await qGhost()) === '',
+    ok('E28 輸入法選字中不顯示灰字', (await win.inputValue('#q')) === '美玲 銷' && (await qGhost()) === '',
       `${await win.inputValue('#q')} / ${JSON.stringify(await qGhost())}；事件：${await imeLog()}`);
     await cdp.send('Input.insertText', { text: '銷' });
     ok('E28 選好字才補', await waitFor(async () => (await qGhost()) === '退單'), `${JSON.stringify(await qGhost())}；值：${await win.inputValue('#q')}；事件：${await imeLog()}`);
     await cdp.detach();
-    await win.fill('#q', 'CWIN301021 CWIN301021 銷');
+    await win.fill('#q', 'DMIN501021 DMIN501021 銷');
     await sleep(200);
     ok('E28 框裡放不下就不顯示灰字', (await qGhost()) === '', JSON.stringify(await qGhost()));
-    await searchFor('CWIN301021');
-    await searchFor('CWIN301021');
-    await searchFor('CWMM3030 結案');
-    await win.fill('#q', 'cwmm');
-    ok('E28 搜過的優先：整串補出來（不是只補代號）', await waitFor(async () => (await qGhost()) === '3030 結案'), JSON.stringify(await qGhost()));
-    await win.fill('#q', 'cw');
-    ok('E28 搜過好幾次的排前面（不是最近搜的那個）', await waitFor(async () => (await qGhost()) === 'IN301021'), JSON.stringify(await qGhost()));
+    await searchFor('DMIN501021');
+    await searchFor('DMIN501021');
+    await searchFor('DMMM2040 結案');
+    await win.fill('#q', 'dmmm');
+    ok('E28 搜過的優先：整串補出來（不是只補代號）', await waitFor(async () => (await qGhost()) === '2040 結案'), JSON.stringify(await qGhost()));
+    await win.fill('#q', 'dm');
+    ok('E28 搜過好幾次的排前面（不是最近搜的那個）', await waitFor(async () => (await qGhost()) === 'IN501021'), JSON.stringify(await qGhost()));
     const qo = await opts();
     await win.press('#q', 'ArrowDown');
     await win.press('#q', 'Enter');
     ok('E28 按過 ↓ 之後 Enter：帶入選中的再搜', await waitFor(async () => (await headTitle()).startsWith(`搜尋「${qo[1]}」`)) && (await win.inputValue('#q')) === qo[1],
       `${JSON.stringify(qo)} / ${await headTitle()}`);
-    await win.fill('#q', 'cw');
+    await win.fill('#q', 'dm');
     await waitFor(listShown);
     await win.press('#q', 'Escape');
-    ok('E28 有提示時 Esc 先關提示，字還在', !(await listShown()) && (await win.inputValue('#q')) === 'cw', await win.inputValue('#q'));
+    ok('E28 有提示時 Esc 先關提示，字還在', !(await listShown()) && (await win.inputValue('#q')) === 'dm', await win.inputValue('#q'));
     await win.press('#q', 'Escape');
     ok('E28 再按 Esc 清掉搜尋字、灰字也清掉', await waitFor(async () => (await win.inputValue('#q')) === '' && (await qGhost()) === ''), JSON.stringify(await qGhost()));
 
@@ -4454,8 +4454,8 @@ async function run(tmpRoot) {
     await waitFor(async () => (await win.$$('#dayList button[data-date="2026-01-16"]')).length === 0);
 
     // E52：已處理的「標記」、左邊「標記」列出全部（見 開發筆記 D072）——這時看的是今天。標記留著，E39 匯出再匯回要一樣
-    const cm = 'CWMM3030 備料調撥 BUG';
-    const cw = 'CWIN301021 銷退單 先[MF10159]折讓證明日期後[DT10024]單據日期';
+    const cm = 'DMMM2040 備料調撥 BUG';
+    const cw = 'DMIN501021 銷退單 先[AA20001]收件日期後[BB20002]單據日期';
     const res = (src, text) => win.locator(`#results .card[data-src="${src}"]`, { hasText: text }).first();
     // 按「標記」冒出分類鈕，再點一個才標上（見 開發筆記 D076）
     const pickOf = c => c.locator('.flag-pick');
@@ -4474,13 +4474,13 @@ async function run(tmpRoot) {
     const f0115 = path.join(data, dayPath('2026-01-15'));
     await win.click('#dayList button[data-date="2026-01-15"]');
     await dayIs('2026-01-15');
-    await flagAs(cardOf('2026-01-15', '折讓證明日期'), '未分類');
+    await flagAs(cardOf('2026-01-15', '收件日期'), '未分類');
     ok('E52 過去的日子也能標記', await waitFor(() => readN(f0115).split('\n').includes(cw + ' [標記]')), readN(f0115));
     const id52 = srch.maxEvent(srch.buildIndex(readSources(data))) + 1;
-    await addUpdate(cardOf('2026-01-15', '折讓證明日期'), '等雅琦確認');
+    await addUpdate(cardOf('2026-01-15', '收件日期'), '等美玲確認');
     ok('E52 標記過的過去那筆按 + 更新：原本那筆加編號、標記拿掉', await waitFor(() => readN(f0115).split('\n').includes(`${cw} ^${id52}`)), readN(f0115));
-    ok('E52 標記搬到今天新記的那筆', await waitFor(() => readN(todayFile).endsWith(`${cw} ^${id52} [標記]\n\t->等雅琦確認\n`)), JSON.stringify(readN(todayFile)));
-    const yq52 = '雅琦問題：發票作廢後又產生一次作廢的XML';
+    ok('E52 標記搬到今天新記的那筆', await waitFor(() => readN(todayFile).endsWith(`${cw} ^${id52} [標記]\n\t->等美玲確認\n`)), JSON.stringify(readN(todayFile)));
+    const yq52 = '美玲問題：發票作廢後又寄出一次作廢的通知';
     await win.click('#dayList button[data-date="2026-01-22"]');
     await dayIs('2026-01-22');
     await flagAs(cardOf('2026-01-22', yq52), '未分類');
@@ -4545,7 +4545,7 @@ async function run(tmpRoot) {
     // 沒標記的（01-15 那筆，E52 更新後標記搬走了）：最後是「取消」，按了收起來、不寫
     await win.click('#dayList button[data-date="2026-01-15"]');
     await dayIs('2026-01-15');
-    const cw53 = cardOf('2026-01-15', '折讓證明日期');
+    const cw53 = cardOf('2026-01-15', '收件日期');
     const before0115 = readN(f0115);
     await cw53.locator('button.flag').click();
     ok('E53 沒標記的按「標記」：分類照清單順序、沒有亮的、最後是「取消」', await waitFor(async () => same(await pickTexts(cw53), ['未分類', '未完', '等客戶', '＋ 新分類', '取消']))
@@ -4577,7 +4577,7 @@ async function run(tmpRoot) {
       && same(await filterTexts(), ['全部 4', '未分類 1', '未完 0', '等客戶 1', '要測 1', '外面打的 1'])) && /\bon\b/.test(await win.getAttribute(filterBtn('全部'), 'class')),
       `${await headTitle()} ${JSON.stringify(await filterTexts())}`);
     ok('E53 清單上的卡片標分類；未分類的不標', same(await res(today, cm).locator('.badge').allTextContents(), ['等客戶'])
-      && (await res(today, '折讓證明日期').locator('.badge').count()) === 0);
+      && (await res(today, '收件日期').locator('.badge').count()) === 0);
     await win.click(filterBtn('等客戶'));
     ok('E53 點分類：只列那一類、標題寫分類和筆數、那顆亮著', await waitFor(async () => (await headTitle()) === '標記（等客戶）：1 筆' && same(await resultSrcs(), [today])
       && /\bon\b/.test(await win.getAttribute(filterBtn('等客戶'), 'class')) && !/\bon\b/.test(await win.getAttribute(filterBtn('全部'), 'class'))),
@@ -4614,25 +4614,25 @@ async function run(tmpRoot) {
     // 最後留著這筆，E39 匯出再匯回也帶到
     const before63 = readN(todayFile);
     const todo63 = readN(todoFile);
-    await addNew('問雅琦報表欄位', '先改了查詢條件', '#addTodo');
-    const yq63 = cardOf('todo', '問雅琦報表欄位');
+    await addNew('問美玲報表欄位', '先改了查詢條件', '#addTodo');
+    const yq63 = cardOf('todo', '問美玲報表欄位');
     await addUpdate(yq63, '改了一半');
     await yq63.locator('button.wait').click();
-    await waitFor(() => readN(todoFile).split('\n').includes('問雅琦報表欄位 [待回覆]'));
+    await waitFor(() => readN(todoFile).split('\n').includes('問美玲報表欄位 [待回覆]'));
     const todoWith63 = readN(todoFile);
     ok('E63 待處理卡片：「已處理+未完標籤」接在「處理完 ↑」後面', same(await yq63.locator('.actions button').allTextContents(), ['+ 更新', '處理完 ↑', '已處理+未完標籤', '隱藏', '編輯', '刪除']),
       JSON.stringify(await yq63.locator('.actions button').allTextContents()));
-    const want63 = before63 + `問雅琦報表欄位 [標記:未完]\n\t先改了查詢條件\n\t->${mmdd} 改了一半\n`;
+    const want63 = before63 + `問美玲報表欄位 [標記:未完]\n\t先改了查詢條件\n\t->${mmdd} 改了一半\n`;
     await yq63.locator('button.unfinished').click();
     ok('E63 按了：整筆（含進展）接在今天的檔最後、待回覆換成 [標記:未完]；待處理拿掉那筆',
       await waitFor(() => readN(todayFile) === want63 && readN(todoFile) === todo63), `${JSON.stringify(readN(todayFile))}\n---\n${JSON.stringify(readN(todoFile))}`);
-    ok('E63 卡片從下面移到上面、按鈕寫「標記·未完」、提示寫標上「未完」', await waitFor(async () => !(await todoTitles()).includes('問雅琦報表欄位')
-      && (await cardOf(today, '問雅琦報表欄位').locator('button.flag').textContent()) === '標記·未完' && ((await win.textContent('#toast')) || '').includes('標上「未完」')));
+    ok('E63 卡片從下面移到上面、按鈕寫「標記·未完」、提示寫標上「未完」', await waitFor(async () => !(await todoTitles()).includes('問美玲報表欄位')
+      && (await cardOf(today, '問美玲報表欄位').locator('button.flag').textContent()) === '標記·未完' && ((await win.textContent('#toast')) || '').includes('標上「未完」')));
     ok('E63 內建分類不寫進分類檔', same(catsIn(), { categories: ['等客戶', '要測'] }), readN(catsFile));
     await undoKey();
     ok('E63 Ctrl+Z：兩個檔都回到按之前', await waitFor(() => readN(todayFile) === before63 && readN(todoFile) === todoWith63),
       `${JSON.stringify(readN(todayFile))}\n---\n${JSON.stringify(readN(todoFile))}`);
-    await cardOf('todo', '問雅琦報表欄位').locator('button.unfinished').click();
+    await cardOf('todo', '問美玲報表欄位').locator('button.unfinished').click();
     await waitFor(() => readN(todayFile) === want63);
     await win.click('#flagList');
     await win.click(filterBtn('未完'));
@@ -4675,7 +4675,7 @@ async function run(tmpRoot) {
     await dayIs(today);
 
     // E151：標記清單的分類改名、合併、刪除、多選（見 開發筆記 D197）——接著 E123（看今天）：今天有 cm [標記:等客戶]、cw [標記]、yq52 [標記:要測]、
-    // 問雅琦報表欄位 [標記:未完]，分類檔是等客戶、要測。外面寫 2026-01-04（最舊、排在清單最前面）三筆：甲的標題中間、內文也寫著 [標記:等客戶]（不能被改到）。
+    // 問美玲報表欄位 [標記:未完]，分類檔是等客戶、要測。外面寫 2026-01-04（最舊、排在清單最前面）三筆：甲的標題中間、內文也寫著 [標記:等客戶]（不能被改到）。
     // 每一步都 Ctrl+Z 回來，最後刪掉那天，後面的（E39 匯出再匯回）照舊
     const f151 = path.join(data, dayPath('2026-01-04'));
     const text151 = '外面的甲 先[標記:等客戶]再說 [標記:等客戶]\n\t內文寫著 [標記:等客戶]\n外面的乙 [標記:要測]\n外面的丙 [標記]\n';
@@ -5538,9 +5538,9 @@ async function run(tmpRoot) {
     ok('E38 重新載入後卡片收起來、提示匯了幾天', await waitFor(async () => !(await w3.isVisible('#setup').catch(() => true))
       && ((await w3.textContent('#toast').catch(() => '')) || '').includes('匯入 6 天'), 8000), await w3.textContent('#toast').catch(() => ''));
     // E110：外面的編輯器把 待辦.md 存成「UTF-8 with BOM」（見 開發筆記 D136）——第一行還是標題、狀態認得到，不會變成沒標題的內容
-    fs.writeFileSync(path.join(picked3, TODO_FILE), '﻿CWIN301020 銷貨單 [待回覆]\n\t改權限\n');
+    fs.writeFileSync(path.join(picked3, TODO_FILE), '﻿DMIN501020 銷貨單 [待回覆]\n\t改權限\n');
     const bomCards = () => w3.$$eval('#todoCards .card', els => els.map(e => [e.querySelector('.title')?.textContent, !!e.querySelector('button.wait.on')]));
-    ok('E110 待辦.md 開頭有 BOM：第一筆的標題、狀態照樣認得', await waitFor(async () => same(await bomCards(), [['CWIN301020 銷貨單', true]])), JSON.stringify(await bomCards()));
+    ok('E110 待辦.md 開頭有 BOM：第一筆的標題、狀態照樣認得', await waitFor(async () => same(await bomCards(), [['DMIN501020 銷貨單', true]])), JSON.stringify(await bomCards()));
     // E112：不是 UTF-8 的記事（Big5 存的「中文」，見 開發筆記 D139）——點了打不開：提示、頁籤不留、看的還是原本那份（文字框沒換成亂碼）、檔案一個位元組都沒動
     {
       const noteDir3 = path.join(picked3, '記事本');
@@ -6352,7 +6352,7 @@ async function run(tmpRoot) {
     const old7 = Object.fromEntries(['2026-01-15', '2026-01-22', '2026-09-11'].map(d => [d, day7(d)]));
     // 每一筆的原文（parseDay 拆的標題＋內容）：daybook Markdown 拆出來的筆跟筆之間空一行，加進去時不一定照抄空行，所以一筆一筆比
     const pieces = t => { const ls = t.split('\n'); return parseDay(t).map(e => ls.slice(e.start, e.end + 1).join('\n')); };
-    // sample 那 3 天的每一筆跟 fixture 都不一樣（fixture 1/15 的 TX_Cancel… 跟上一行共用內容，算不同的一筆，D009），全部接在後面
+    // sample 那 3 天的每一筆跟 fixture 都不一樣（fixture 1/15 的 FN_Cancel… 跟上一行共用內容，算不同的一筆，D009），全部接在後面
     await viaSettings(w7, '#importBtn');
     ok('E47 加進去：已經有的 3 天，sample 那天的每一筆接在最後面；沒有的 3 天照寫',
       await waitFor(() => Object.keys(old7).every(d => day7(d) != null && same(pieces(day7(d)), [...pieces(old7[d]), ...pieces(sampleText(d))]))

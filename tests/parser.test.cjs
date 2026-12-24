@@ -47,149 +47,149 @@ const rejects = async fn => { try { await fn(); return null; } catch (e) { retur
 async function run() {
   /* ---------- 解析層 ---------- */
   {
-    const es = parseDay('CWIN301000 撥入單 BUG\n\tQ1.備料單產生的單據\n    Q2.查詢\\來源單別');
+    const es = parseDay('DMIN501000 撥入單 BUG\n\tQ1.自動產生的單據\n    Q2.查詢\\來源單別');
     check('P1 筆數', es.length, 1);
     check('P1 Tab 與空白縮排都算內容', es[0].body.length, 2);
   }
   {
-    const es = parseDay('CWIN301020 銷貨單\nCWIN301021 銷退單\nCWIN301022 銷折單\n\t若登入者所屬群組…\n\t則隱藏…');
+    const es = parseDay('DMIN501020 銷貨單\nDMIN501021 銷退單\nDMIN501022 銷折單\n\t若登入者所屬群組…\n\t則隱藏…');
     check('P2 三行光頭共用一段內容：筆數', es.length, 1);
-    check('P2 代號三個', es[0].codes, ['CWIN301020', 'CWIN301021', 'CWIN301022']);
+    check('P2 代號三個', es[0].codes, ['DMIN501020', 'DMIN501021', 'DMIN501022']);
     check('P2 內容兩行', es[0].body.length, 2);
   }
   {
-    const es = parseDay('eWCH3050 其他費用申請 BUG\nCWIN301021 銷退單 BUG\n\t參數未勾開立作廢發送通知…');
+    const es = parseDay('eEXP4050 其他費用申請 BUG\nDMIN501021 銷退單 BUG\n\t參數未勾自動通知…');
     check('P3 有類型字的各自一筆：筆數', es.length, 2);
     check('P3 內容只歸第二筆', es.map(e => e.body.length), [0, 1]);
-    check('P3 第二筆代號', es[1].codes, ['CWIN301021']);
+    check('P3 第二筆代號', es[1].codes, ['DMIN501021']);
   }
   {
-    const es = parseDay('WBW6121 進項發票建立作業 進貨單彙總頁面，當進貨單是現金進貨…灰階。\n更新26.02.SP2的WebPosBridge\nTX_CancelEInvMailNotice TX_CancelSalesR_AMailNotice\n\t給中繼的參數調整 測試應該正常');
+    const es = parseDay('VTX7221 進項發票建立作業 明細頁面，當單據已結案…灰階。\n更新3.2.SP2的PrintBridge\nFN_CancelOrderMailSend FN_CancelQuote_BMailSend\n\t通知設定調整過 測過正常');
     check('P4 三行各自一筆', es.length, 3);
     check('P4 內容只歸最後一筆', es.map(e => e.body.length), [0, 0, 1]);
   }
   {
-    const es = parseDay('CWIN301011 進退單\n1.主檔新增[轉出註記]\n2.明細新增顯示[機號狀態]\n心蘭問題\n\t報表 預覽 列印PDF 會跳回登入頁');
+    const es = parseDay('DMIN501011 進退單\n1.主檔新增[轉出註記]\n2.明細新增顯示[序號狀態]\n春嬌問題\n\t報表 預覽 存成PDF 會變空白頁');
     check('P5 沒縮排的「數字＋.」算內容：筆數', es.length, 2);
     check('P5 內容行數', es.map(e => e.body.length), [2, 1]);
   }
   {
-    const m = headMeta('看CWIN301010 進貨單 侑萱BUG');
-    check('P6 代號不在開頭也抓得到', m.codes, ['CWIN301010']);
+    const m = headMeta('看DMIN501010 進貨單 小明BUG');
+    check('P6 代號不在開頭也抓得到', m.codes, ['DMIN501010']);
     check('P6 BUG 是類型不是代號', m.types, ['BUG']);
   }
-  check('P7 人名：秀屏問題', headMeta('秀屏問題').people, ['秀屏']);
-  check('P7 人名：看雅琦問題', headMeta('看雅琦問題').people, ['雅琦']);
-  check('P7 人名：雅琦 問題：…', headMeta('雅琦 問題：發票號碼XA34259000已於1/21作廢').people, ['雅琦']);
-  check('P7 「稅額修改問題」不是人名', headMeta('秀屏 關於進貨單 (Cwin301010)的稅額修改問題').people, []);
+  check('P7 人名：秀英問題', headMeta('秀英問題').people, ['秀英']);
+  check('P7 人名：看美玲問題', headMeta('看美玲問題').people, ['美玲']);
+  check('P7 人名：美玲 問題：…', headMeta('美玲 問題：發票號碼AB12345678已於1/21作廢').people, ['美玲']);
+  check('P7 「金額修改問題」不是人名', headMeta('秀英 關於進貨單 (Dmin501010)的金額修改問題').people, []);
   for (const s of ['待處理', '待回覆', '完成']) {
-    const m = headMeta('雅琦問題：發票作廢又產生一次 [' + s + ']');
+    const m = headMeta('美玲問題：發票作廢又產生一次 [' + s + ']');
     check('P8 行尾狀態 ' + s, m.status, s);
     ok('P8 標題不含狀態 ' + s, !m.title.includes('[' + s + ']'), m.title);
   }
   {
-    const m = headMeta('CWIN301021 銷退單 先[MF10159]折讓證明日期後[DT10024]單據日期');
+    const m = headMeta('DMIN501021 銷退單 先[AA20001]收件日期後[BB20002]單據日期');
     check('P9 標題中間的方括號不是狀態', m.status, null);
-    check('P9 方括號裡的欄位不是代號', m.codes, ['CWIN301021']);
-    check('P9 行尾不是那三個詞', headMeta('秀屏問題 配方點選 [替代料]').status, null);
-    check('P9 狀態詞不在行尾', headMeta('雅琦問題 [待回覆] 後面還有字').status, null);
-    check('P9 內容行的方括號', parseDay('WBW6123 銷項發票開立作業(CERP)\n\t[MVAT020]營業人代號 [完成]')[0].status, null);
+    check('P9 方括號裡的欄位不是代號', m.codes, ['DMIN501021']);
+    check('P9 行尾不是那三個詞', headMeta('秀英問題 配方點選 [替代料]').status, null);
+    check('P9 狀態詞不在行尾', headMeta('美玲問題 [待回覆] 後面還有字').status, null);
+    check('P9 內容行的方括號', parseDay('VTX7223 銷項發票開立作業(CORE)\n\t[ABCD020]公司代號 [完成]')[0].status, null);
   }
   {
-    const m = headMeta('看馨儀問題 賀眾Wc3620251231005');
-    check('P10 工單號', m.tickets, ['Wc3620251231005']);
+    const m = headMeta('看小華問題 甲公司Wa1220251230005');
+    check('P10 工單號', m.tickets, ['Wa1220251230005']);
     check('P10 工單號不算代號', m.codes, []);
-    check('P10 帶 -N 的工單號', headMeta('CWIN301055 借出單 疑似Wca120251113002-01相關改壞的').tickets, ['Wca120251113002-01']);
+    check('P10 帶 -N 的工單號', headMeta('DMIN501055 借出單 疑似Wa1320251113002-01相關改壞的').tickets, ['Wa1320251113002-01']);
   }
-  check('P11 -> 開頭的內容', parseDay('CWIN301020 銷貨單 BUG\n\t異動送貨地址\n\t->修正')[0].results, ['->修正']);
-  check('P12 主題', headMeta('WBW6123 銷項發票開立作業(CERP) #多統編發票').topics, ['多統編發票']);
+  check('P11 -> 開頭的內容', parseDay('DMIN501020 銷貨單 BUG\n\t修改收件地址\n\t->修正')[0].results, ['->修正']);
+  check('P12 主題', headMeta('VTX7223 銷項發票開立作業(CORE) #多幣別報價').topics, ['多幣別報價']);
 
   /* P13：代號規則照舊檔量到的例子（見 開發筆記 D017） */
   const codeCases = [
-    ['EMERP EMERP登錄、主框架、Menu(17.40)', ['EMERP']],
-    ['Selector CERP開窗元件', ['Selector']],
-    ['WPPLogin CPAAPP_登入', ['WPPLogin']],
-    ['TX_CancelEInvMailNotice TX_CancelSalesR_AMailNotice', ['TX_CancelEInvMailNotice', 'TX_CancelSalesR_AMailNotice']],
-    ['WBW6123 銷項發票開立作業(CERP) WBW6120 銷項發票開立作業', ['WBW6123', 'WBW6120']],
-    ['修正cwin3010系列強制結案api錯誤', ['cwin3010']],
-    ['查新人CWIN9210問題', ['CWIN9210']],
+    ['PORTAL PORTAL登錄、主框架、Menu(17.40)', ['PORTAL']],
+    ['Picker CORE開窗元件', ['Picker']],
+    ['AppLogin TAXAPP_登入', ['AppLogin']],
+    ['FN_CancelOrderMailSend FN_CancelQuote_BMailSend', ['FN_CancelOrderMailSend', 'FN_CancelQuote_BMailSend']],
+    ['VTX7223 銷項發票開立作業(CORE) VTX7220 銷項發票開立作業', ['VTX7223', 'VTX7220']],
+    ['修正dmin5010系列手動結案api錯誤', ['dmin5010']],
+    ['查新人DMIN9210問題', ['DMIN9210']],
     ['mail問題', []],
-    ['update WebPosBridge', []],
-    ['雅琦 問題：發票號碼XA34259000已於1/21作廢', []],
-    ['-查 0402918日晟成本不正確的原因 ->先問單位Pfi5202501240001品管測不出來', []],
-    ['0512645台灣納普司_CERP銷貨單  點進去要20秒才出現畫面', []],
-    ['Q1研發設計師職能測驗', []],
+    ['update PrintBridge', []],
+    ['美玲 問題：發票號碼AB12345678已於1/21作廢', []],
+    ['-查 0000002乙公司成本不正確的原因 ->先問單位Pa11202501020001測試測不出來', []],
+    ['0000003丙公司_CORE銷貨單  點進去要10秒才出現畫面', []],
+    ['Q1新人教育訓練測驗', []],
   ];
   for (const [h, want] of codeCases) check('P13 代號：' + h, headMeta(h).codes, want);
 
   /* P14：光頭的判定（見 開發筆記 D009） */
   const bareCases = [
-    ['CWIN301020 銷貨單', true],
-    ['CWBS3080 Packing List', true],
-    ['WBW6123 銷項發票開立作業(CERP)', true],
-    ['TX_CancelEInvMailNotice TX_CancelSalesR_AMailNotice', true],
-    ['eWCH3050 其他費用申請 BUG', false],
-    ['TX_CancelEInvMailNotice 郵件通知發票作廢函式 新程式撰寫', false],
-    ['EMERP EMERP登錄、主框架、Menu(17.40)', false],
-    ['API_eLoginToken 記錄Token資訊 檢核APIKEYID為必填參數', false],
-    ['看CWIN301010 進貨單', false],
-    ['更新26.02.SP2的WebPosBridge', false],
-    ['EMERP雅琦問題 作業逾時', false],
+    ['DMIN501020 銷貨單', true],
+    ['DMBS4080 Packing List', true],
+    ['VTX7223 銷項發票開立作業(CORE)', true],
+    ['FN_CancelOrderMailSend FN_CancelQuote_BMailSend', true],
+    ['eEXP4050 其他費用申請 BUG', false],
+    ['FN_CancelOrderMailSend 郵件通知訂單取消函式 新程式撰寫', false],
+    ['PORTAL PORTAL登錄、主框架、Menu(17.40)', false],
+    ['API_DemoToken 記錄登入資訊 檢核TOKENID為必填參數', false],
+    ['看DMIN501010 進貨單', false],
+    ['更新3.2.SP2的PrintBridge', false],
+    ['PORTAL美玲問題 作業逾時', false],
   ];
   for (const [h, want] of bareCases) check('P14 光頭：' + h, isBareHead(headMeta(h)), want);
   {
-    // 舊檔 L665～L667（4/1）：內容在查作業逾時的 log，只屬於雅琦問題那一行
-    const es = parseDay('EMERP 更新winton.core 改2520版\nEMERP雅琦問題 作業逾時\n\t看LOG是ewch3050 Resource在MerpApiService.GetNeedToVerify出錯');
+    // 舊檔 L665～L667（4/1）：內容在查作業逾時的 log，只屬於美玲問題那一行
+    const es = parseDay('PORTAL 更新demo.core 改3.0版\nPORTAL美玲問題 作業逾時\n\t看LOG是eexp4050 逾時在DemoApiService.CheckLogin出錯');
     check('P14 有人名的標題不跟上面共用內容', es.map(e => e.body.length), [0, 1]);
   }
 
   /* ---------- 卡片編輯（見 開發筆記 D021、D022） ---------- */
   {
-    const card = { title: 'CWMM3030 備料調撥 BUG', body: '材料彙總，請將欄位拿掉\n\n->先不改', status: '待處理', event: 12 };
-    check('C1 卡片 → 行', formatEntry(card), ['CWMM3030 備料調撥 BUG ^12 [待處理]', '\t材料彙總，請將欄位拿掉', '\t->先不改']);
+    const card = { title: 'DMMM2040 備料調撥 BUG', body: '材料彙總，請將欄位拿掉\n\n->先不改', status: '待處理', event: 12 };
+    check('C1 卡片 → 行', formatEntry(card), ['DMMM2040 備料調撥 BUG ^12 [待處理]', '\t材料彙總，請將欄位拿掉', '\t->先不改']);
     const e = parseDay(formatEntry(card).join('\n'))[0];
-    check('C2 寫出去再讀回來一樣', [e.title, e.status, e.event, e.body.length, e.results], ['CWMM3030 備料調撥 BUG', '待處理', 12, 2, ['->先不改']]);
-    const m = headMeta('CWMM3030 備料調撥 BUG ^12 [待處理]');
-    check('C3 ^編號不算在標題、不算代號', [m.title, m.event, m.status, m.codes], ['CWMM3030 備料調撥 BUG', 12, '待處理', ['CWMM3030']]);
-    check('C3 沒有編號', headMeta('CWMM3030 備料調撥').event, null);
+    check('C2 寫出去再讀回來一樣', [e.title, e.status, e.event, e.body.length, e.results], ['DMMM2040 備料調撥 BUG', '待處理', 12, 2, ['->先不改']]);
+    const m = headMeta('DMMM2040 備料調撥 BUG ^12 [待處理]');
+    check('C3 ^編號不算在標題、不算代號', [m.title, m.event, m.status, m.codes], ['DMMM2040 備料調撥 BUG', 12, '待處理', ['DMMM2040']]);
+    check('C3 沒有編號', headMeta('DMMM2040 備料調撥').event, null);
     ok('C4 標題空白 → 報錯', throws(() => formatEntry({ title: '  ', body: 'x' })));
     ok('C4 標題「數字＋.」開頭 → 報錯', throws(() => formatEntry({ title: '1.主檔新增' })));
     ok('C4 不認得的狀態 → 報錯', throws(() => formatEntry({ title: 'A', status: '進行中' })));
   }
   {
-    const card = { title: 'CWIN5890 寄庫批次開帳作業', body: '如果提供 Excel 轉入' };
-    check('C5 加在最後面、收掉結尾空行', ent.addEntry('A\n\tb\n\n\n', card), 'A\n\tb\nCWIN5890 寄庫批次開帳作業\n\t如果提供 Excel 轉入\n');
-    check('C5 空的一天', ent.addEntry('', card), 'CWIN5890 寄庫批次開帳作業\n\t如果提供 Excel 轉入\n');
+    const card = { title: 'DMIN5890 批次開帳作業', body: '如果提供 Excel 轉入' };
+    check('C5 加在最後面、收掉結尾空行', ent.addEntry('A\n\tb\n\n\n', card), 'A\n\tb\nDMIN5890 批次開帳作業\n\t如果提供 Excel 轉入\n');
+    check('C5 空的一天', ent.addEntry('', card), 'DMIN5890 批次開帳作業\n\t如果提供 Excel 轉入\n');
   }
   {
-    const day = 'CWIN301020 銷貨單\nCWIN301021 銷退單\n\t共用的說明\n\n雅琦問題：發票作廢\n\t->問台應\nCWIN301021 銷退單 先[MF10159]折讓證明日期後[DT10024]單據日期\n';
+    const day = 'DMIN501020 銷貨單\nDMIN501021 銷退單\n\t共用的說明\n\n美玲問題：發票作廢\n\t->問總務\nDMIN501021 銷退單 先[AA20001]收件日期後[BB20002]單據日期\n';
     const list = ent.listEntries(day);
-    check('C11 每一筆的原文', list.map(x => x.raw), ['CWIN301020 銷貨單\nCWIN301021 銷退單\n\t共用的說明', '雅琦問題：發票作廢\n\t->問台應', 'CWIN301021 銷退單 先[MF10159]折讓證明日期後[DT10024]單據日期']);
-    check('C11 內容去掉一層縮排', list[1].body, ['->問台應']);
+    check('C11 每一筆的原文', list.map(x => x.raw), ['DMIN501020 銷貨單\nDMIN501021 銷退單\n\t共用的說明', '美玲問題：發票作廢\n\t->問總務', 'DMIN501021 銷退單 先[AA20001]收件日期後[BB20002]單據日期']);
+    check('C11 內容去掉一層縮排', list[1].body, ['->問總務']);
 
-    const edited = ent.editEntry(day, 1, list[1].raw, { title: '雅琦問題：發票作廢又產生 XML', body: '->問台應\n->台應說是排程', status: '待回覆' });
-    check('C6 改一筆：只換那幾行', edited, 'CWIN301020 銷貨單\nCWIN301021 銷退單\n\t共用的說明\n\n雅琦問題：發票作廢又產生 XML [待回覆]\n\t->問台應\n\t->台應說是排程\nCWIN301021 銷退單 先[MF10159]折讓證明日期後[DT10024]單據日期\n');
+    const edited = ent.editEntry(day, 1, list[1].raw, { title: '美玲問題：發票作廢又產生 XML', body: '->問總務\n->總務說是排程', status: '待回覆' });
+    check('C6 改一筆：只換那幾行', edited, 'DMIN501020 銷貨單\nDMIN501021 銷退單\n\t共用的說明\n\n美玲問題：發票作廢又產生 XML [待回覆]\n\t->問總務\n\t->總務說是排程\nDMIN501021 銷退單 先[AA20001]收件日期後[BB20002]單據日期\n');
     ok('C6 原文對不上 → Conflict', (() => { try { ent.editEntry(day, 1, '別的內容', { title: 'x' }); } catch (e) { return e instanceof ent.Conflict; } return false; })());
-    check('C7 刪一筆', ent.deleteEntry(day, 1, list[1].raw), 'CWIN301020 銷貨單\nCWIN301021 銷退單\n\t共用的說明\n\nCWIN301021 銷退單 先[MF10159]折讓證明日期後[DT10024]單據日期\n');
+    check('C7 刪一筆', ent.deleteEntry(day, 1, list[1].raw), 'DMIN501020 銷貨單\nDMIN501021 銷退單\n\t共用的說明\n\nDMIN501021 銷退單 先[AA20001]收件日期後[BB20002]單據日期\n');
 
     const s1 = ent.setStatus(day, 2, list[2].raw, '待回覆');
-    check('C8 加狀態：標題中間的方括號不動', s1.split('\n')[6], 'CWIN301021 銷退單 先[MF10159]折讓證明日期後[DT10024]單據日期 [待回覆]');
+    check('C8 加狀態：標題中間的方括號不動', s1.split('\n')[6], 'DMIN501021 銷退單 先[AA20001]收件日期後[BB20002]單據日期 [待回覆]');
     check('C8 其他行一個字都沒變', s1.split('\n').filter((_, i) => i !== 6), day.split('\n').filter((_, i) => i !== 6));
     const s2 = ent.setStatus(s1, 2, ent.listEntries(s1)[2].raw, '完成');
-    check('C8 換狀態', s2.split('\n')[6], 'CWIN301021 銷退單 先[MF10159]折讓證明日期後[DT10024]單據日期 [完成]');
+    check('C8 換狀態', s2.split('\n')[6], 'DMIN501021 銷退單 先[AA20001]收件日期後[BB20002]單據日期 [完成]');
     check('C8 拿掉狀態', ent.setStatus(s2, 2, ent.listEntries(s2)[2].raw, null), day);
-    check('C12 好幾行標題共用內容：狀態加在最後一行標題', ent.setStatus(day, 0, list[0].raw, '待處理').split('\n').slice(0, 2), ['CWIN301020 銷貨單', 'CWIN301021 銷退單 [待處理]']);
+    check('C12 好幾行標題共用內容：狀態加在最後一行標題', ent.setStatus(day, 0, list[0].raw, '待處理').split('\n').slice(0, 2), ['DMIN501020 銷貨單', 'DMIN501021 銷退單 [待處理]']);
 
     const v = ent.setStatus(day, 1, list[1].raw, '待回覆');
     const ev = ent.setEvent(v, 1, ent.listEntries(v)[1].raw, 5);
-    check('C9 事件編號插在狀態前面', ev.split('\n')[4], '雅琦問題：發票作廢 ^5 [待回覆]');
+    check('C9 事件編號插在狀態前面', ev.split('\n')[4], '美玲問題：發票作廢 ^5 [待回覆]');
     ok('C9 已經有編號 → 報錯', throws(() => ent.setEvent(ev, 1, ent.listEntries(ev)[1].raw, 6)));
 
     const tk = ent.takeEntry(v, 1, ent.listEntries(v)[1].raw);
-    check('C13 整筆拿出來：狀態拿掉、其他行照舊', tk.taken, ['雅琦問題：發票作廢', '\t->問台應']);
-    check('C13 拿掉之後剩下的', tk.rest, day.replace('雅琦問題：發票作廢\n\t->問台應\n', ''));
+    check('C13 整筆拿出來：狀態拿掉、其他行照舊', tk.taken, ['美玲問題：發票作廢', '\t->問總務']);
+    check('C13 拿掉之後剩下的', tk.rest, day.replace('美玲問題：發票作廢\n\t->問總務\n', ''));
     ok('C13 原文對不上 → Conflict', (() => { try { ent.takeEntry(v, 1, 'x'); } catch (e) { return e instanceof ent.Conflict; } return false; })());
-    check('C14 幾行接在最後面', ent.appendLines('A\n\n', tk.taken), 'A\n雅琦問題：發票作廢\n\t->問台應\n');
+    check('C14 幾行接在最後面', ent.appendLines('A\n\n', tk.taken), 'A\n美玲問題：發票作廢\n\t->問總務\n');
 
     // 隱藏（見 開發筆記 D026）：行尾 [隱藏] 跟狀態可以都有、順序不拘，寫回去一律「[隱藏] [狀態]」
     const hm = headMeta('週報 ^3 [待回覆] [隱藏]');
@@ -198,17 +198,17 @@ async function run() {
     check('C15 沒有隱藏', headMeta('週報').hidden, false);
     check('C15 卡片 → 行：[隱藏] 在狀態前面', formatEntry({ title: '週報', hidden: true, status: '待回覆', event: 3 }), ['週報 ^3 [隱藏] [待回覆]']);
     const h1 = ent.setHidden(v, 1, ent.listEntries(v)[1].raw, true);
-    check('C16 隱藏：只加 [隱藏]、狀態照舊', h1.split('\n')[4], '雅琦問題：發票作廢 [隱藏] [待回覆]');
+    check('C16 隱藏：只加 [隱藏]、狀態照舊', h1.split('\n')[4], '美玲問題：發票作廢 [隱藏] [待回覆]');
     check('C16 其他行一個字都沒變', h1.split('\n').filter((_, i) => i !== 4), v.split('\n').filter((_, i) => i !== 4));
     const h2 = ent.setStatus(h1, 1, ent.listEntries(h1)[1].raw, null);
-    check('C16 隱藏的改狀態：[隱藏] 留著', h2.split('\n')[4], '雅琦問題：發票作廢 [隱藏]');
+    check('C16 隱藏的改狀態：[隱藏] 留著', h2.split('\n')[4], '美玲問題：發票作廢 [隱藏]');
     const h3 = ent.setEvent(h1, 1, ent.listEntries(h1)[1].raw, 7);
-    check('C16 隱藏的加事件編號：插在標記前面', h3.split('\n')[4], '雅琦問題：發票作廢 ^7 [隱藏] [待回覆]');
+    check('C16 隱藏的加事件編號：插在標記前面', h3.split('\n')[4], '美玲問題：發票作廢 ^7 [隱藏] [待回覆]');
     check('C16 取消隱藏', ent.setHidden(h1, 1, ent.listEntries(h1)[1].raw, false), v);
-    check('C16 處理完搬走時 [隱藏] 和狀態都拿掉', ent.takeEntry(h1, 1, ent.listEntries(h1)[1].raw).taken[0], '雅琦問題：發票作廢');
+    check('C16 處理完搬走時 [隱藏] 和狀態都拿掉', ent.takeEntry(h1, 1, ent.listEntries(h1)[1].raw).taken[0], '美玲問題：發票作廢');
     // 已處理+未完標籤（見 開發筆記 D091）：一樣拿掉 [隱藏] 和狀態，換成那個分類的標記
-    check('C16 給分類：[隱藏] 和狀態換成 [標記:分類]', ent.takeEntry(h1, 1, ent.listEntries(h1)[1].raw, '未完').taken[0], '雅琦問題：發票作廢 [標記:未完]');
-    check('C16 給分類：事件編號留著、標記接在後面', ent.takeEntry(h3, 1, ent.listEntries(h3)[1].raw, '未完').taken[0], '雅琦問題：發票作廢 ^7 [標記:未完]');
+    check('C16 給分類：[隱藏] 和狀態換成 [標記:分類]', ent.takeEntry(h1, 1, ent.listEntries(h1)[1].raw, '未完').taken[0], '美玲問題：發票作廢 [標記:未完]');
+    check('C16 給分類：事件編號留著、標記接在後面', ent.takeEntry(h3, 1, ent.listEntries(h3)[1].raw, '未完').taken[0], '美玲問題：發票作廢 ^7 [標記:未完]');
 
     // 標記（見 開發筆記 D072）：行尾 [標記]，跟其他標記可以都有、順序不拘，寫回去一律「[隱藏] [標記] [狀態]」
     const fm = headMeta('週報 ^3 [待回覆] [標記] [隱藏]');
@@ -217,16 +217,16 @@ async function run() {
     check('C17 標題中間的 [標記] 不算', [headMeta('先[標記]再說').flagged, headMeta('先[標記]再說').title], [false, '先[標記]再說']);
     check('C17 卡片 → 行：[標記] 在 [隱藏] 後面、狀態前面', formatEntry({ title: '週報', hidden: true, flagged: true, status: '待回覆', event: 3 }), ['週報 ^3 [隱藏] [標記] [待回覆]']);
     const f1 = ent.setFlagged(day, 1, list[1].raw, true);
-    check('C17 標記：只加 [標記]', f1.split('\n')[4], '雅琦問題：發票作廢 [標記]');
+    check('C17 標記：只加 [標記]', f1.split('\n')[4], '美玲問題：發票作廢 [標記]');
     check('C17 其他行一個字都沒變', f1.split('\n').filter((_, i) => i !== 4), day.split('\n').filter((_, i) => i !== 4));
     check('C17 讀得出來', ent.listEntries(f1)[1].flagged, true);
     const f2 = ent.setStatus(f1, 1, ent.listEntries(f1)[1].raw, '待回覆');
-    check('C17 標記的改狀態：[標記] 留著、狀態在最後', f2.split('\n')[4], '雅琦問題：發票作廢 [標記] [待回覆]');
+    check('C17 標記的改狀態：[標記] 留著、狀態在最後', f2.split('\n')[4], '美玲問題：發票作廢 [標記] [待回覆]');
     const f3 = ent.setHidden(f2, 1, ent.listEntries(f2)[1].raw, true);
-    check('C17 標記的隱藏：[標記] 留著', f3.split('\n')[4], '雅琦問題：發票作廢 [隱藏] [標記] [待回覆]');
-    check('C17 隱藏的標記：[隱藏] 留著', ent.setFlagged(h1, 1, ent.listEntries(h1)[1].raw, true).split('\n')[4], '雅琦問題：發票作廢 [隱藏] [標記] [待回覆]');
-    check('C17 標記的加事件編號：插在標記前面', ent.setEvent(f1, 1, ent.listEntries(f1)[1].raw, 8).split('\n')[4], '雅琦問題：發票作廢 ^8 [標記]');
-    check('C17 編輯卡片帶著標記', ent.editEntry(f1, 1, ent.listEntries(f1)[1].raw, { title: '雅琦問題：發票作廢', body: '->問台應', flagged: true }), f1);
+    check('C17 標記的隱藏：[標記] 留著', f3.split('\n')[4], '美玲問題：發票作廢 [隱藏] [標記] [待回覆]');
+    check('C17 隱藏的標記：[隱藏] 留著', ent.setFlagged(h1, 1, ent.listEntries(h1)[1].raw, true).split('\n')[4], '美玲問題：發票作廢 [隱藏] [標記] [待回覆]');
+    check('C17 標記的加事件編號：插在標記前面', ent.setEvent(f1, 1, ent.listEntries(f1)[1].raw, 8).split('\n')[4], '美玲問題：發票作廢 ^8 [標記]');
+    check('C17 編輯卡片帶著標記', ent.editEntry(f1, 1, ent.listEntries(f1)[1].raw, { title: '美玲問題：發票作廢', body: '->問總務', flagged: true }), f1);
     check('C17 取消標記', ent.setFlagged(f1, 1, ent.listEntries(f1)[1].raw, false), day);
     ok('C17 原文對不上 → Conflict', (() => { try { ent.setFlagged(day, 1, 'x', true); } catch (e) { return e instanceof ent.Conflict; } return false; })());
 
@@ -240,18 +240,18 @@ async function run() {
     check('C18 卡片 → 行：分類寫在 [標記:…] 裡、位置不變', formatEntry({ title: '週報', hidden: true, flagged: true, flagCat: '等客戶', status: '待回覆', event: 3 }), ['週報 ^3 [隱藏] [標記:等客戶] [待回覆]']);
     check('C18 卡片 → 行：沒標記時分類不寫', formatEntry({ title: '週報', flagged: false, flagCat: '等客戶' }), ['週報']);
     const c1 = ent.setFlagged(day, 1, list[1].raw, true, '等客戶');
-    check('C18 標記時選分類：只加 [標記:分類]', c1.split('\n')[4], '雅琦問題：發票作廢 [標記:等客戶]');
+    check('C18 標記時選分類：只加 [標記:分類]', c1.split('\n')[4], '美玲問題：發票作廢 [標記:等客戶]');
     check('C18 其他行一個字都沒變', c1.split('\n').filter((_, i) => i !== 4), day.split('\n').filter((_, i) => i !== 4));
     check('C18 讀得出來', [ent.listEntries(c1)[1].flagged, ent.listEntries(c1)[1].flagCat], [true, '等客戶']);
-    check('C18 換分類', ent.setFlagged(c1, 1, ent.listEntries(c1)[1].raw, true, ' 要測 ').split('\n')[4], '雅琦問題：發票作廢 [標記:要測]');
-    check('C18 換成未分類', ent.setFlagged(c1, 1, ent.listEntries(c1)[1].raw, true, null).split('\n')[4], '雅琦問題：發票作廢 [標記]');
+    check('C18 換分類', ent.setFlagged(c1, 1, ent.listEntries(c1)[1].raw, true, ' 要測 ').split('\n')[4], '美玲問題：發票作廢 [標記:要測]');
+    check('C18 換成未分類', ent.setFlagged(c1, 1, ent.listEntries(c1)[1].raw, true, null).split('\n')[4], '美玲問題：發票作廢 [標記]');
     check('C18 取消標記：分類一起拿掉', ent.setFlagged(c1, 1, ent.listEntries(c1)[1].raw, false, '等客戶'), day);
     const c2 = ent.setHidden(ent.setStatus(c1, 1, ent.listEntries(c1)[1].raw, '待回覆'), 1, ent.listEntries(ent.setStatus(c1, 1, ent.listEntries(c1)[1].raw, '待回覆'))[1].raw, true);
-    check('C18 改狀態、隱藏：分類留著', c2.split('\n')[4], '雅琦問題：發票作廢 [隱藏] [標記:等客戶] [待回覆]');
-    check('C18 加事件編號：分類留著', ent.setEvent(c1, 1, ent.listEntries(c1)[1].raw, 8).split('\n')[4], '雅琦問題：發票作廢 ^8 [標記:等客戶]');
-    check('C18 編輯卡片帶著分類', ent.editEntry(c1, 1, ent.listEntries(c1)[1].raw, { title: '雅琦問題：發票作廢', body: '->問台應', flagged: true, flagCat: '等客戶' }), c1);
-    check('C18 文字模式打的全形冒號：改別的標記時寫回半形', ent.setStatus(day.replace('雅琦問題：發票作廢\n', '雅琦問題：發票作廢 [標記：等客戶]\n'), 1,
-      ent.listEntries(day.replace('雅琦問題：發票作廢\n', '雅琦問題：發票作廢 [標記：等客戶]\n'))[1].raw, '待回覆').split('\n')[4], '雅琦問題：發票作廢 [標記:等客戶] [待回覆]');
+    check('C18 改狀態、隱藏：分類留著', c2.split('\n')[4], '美玲問題：發票作廢 [隱藏] [標記:等客戶] [待回覆]');
+    check('C18 加事件編號：分類留著', ent.setEvent(c1, 1, ent.listEntries(c1)[1].raw, 8).split('\n')[4], '美玲問題：發票作廢 ^8 [標記:等客戶]');
+    check('C18 編輯卡片帶著分類', ent.editEntry(c1, 1, ent.listEntries(c1)[1].raw, { title: '美玲問題：發票作廢', body: '->問總務', flagged: true, flagCat: '等客戶' }), c1);
+    check('C18 文字模式打的全形冒號：改別的標記時寫回半形', ent.setStatus(day.replace('美玲問題：發票作廢\n', '美玲問題：發票作廢 [標記：等客戶]\n'), 1,
+      ent.listEntries(day.replace('美玲問題：發票作廢\n', '美玲問題：發票作廢 [標記：等客戶]\n'))[1].raw, '待回覆').split('\n')[4], '美玲問題：發票作廢 [標記:等客戶] [待回覆]');
     check('C18 分類名稱：去掉頭尾空白', checkCat('  等客戶 '), '等客戶');
     ok('C18 分類名稱不行的 → 報錯：空白、方括號、換行、「未分類」「全部」',
       ['', '  ', 'a]b', '[x', 'a\nb', '未分類', '全部', null].every(n => throws(() => checkCat(n))));
@@ -272,34 +272,34 @@ async function run() {
     ok('C20 其中一筆原文對不上（外面改過）→ Conflict', (() => { try { ent.setFlagMany(t20, [pick20[0], { index: 2, raw: 'B' }], true, '新'); } catch (e) { return e instanceof ent.Conflict; } return false; })());
     ok('C20 分類名稱不行 → 報錯', throws(() => ent.setFlagMany(t20, pick20, true, '全部')));
 
-    const up = ent.appendUpdate(day, 1, list[1].raw, '->台應說是排程');
-    check('C10 同一天的更新接在那一筆最後面', up.split('\n').slice(4, 8), ['雅琦問題：發票作廢', '\t->問台應', '\t->台應說是排程', 'CWIN301021 銷退單 先[MF10159]折讓證明日期後[DT10024]單據日期']);
+    const up = ent.appendUpdate(day, 1, list[1].raw, '->總務說是排程');
+    check('C10 同一天的更新接在那一筆最後面', up.split('\n').slice(4, 8), ['美玲問題：發票作廢', '\t->問總務', '\t->總務說是排程', 'DMIN501021 銷退單 先[AA20001]收件日期後[BB20002]單據日期']);
     ok('C10 更新空白 → 報錯', throws(() => ent.appendUpdate(day, 1, list[1].raw, ' -> ')));
   }
 
   /* C19：卡片的加、改、刪、+ 更新、處理完，不能讓旁邊只有光頭標題的那筆黏過來共用內容（見 開發筆記 D135、D009） */
   {
     const titles = t => ent.listEntries(t).map(c => [c.title, c.body]);
-    const bare = 'CWIN301020 銷貨單\nCWIN301021 銷退單\n';
+    const bare = 'DMIN501020 銷貨單\nDMIN501021 銷退單\n';
     const l = ent.listEntries(bare);
     const up = ent.appendUpdate(bare, 1, l[1].raw, '10/01 問過了');
     check('C19 + 更新：兩筆光頭的第二筆加內容，第一筆不黏過來（中間隔一行空行）', [titles(up), up],
-      [[['CWIN301020 銷貨單', []], ['CWIN301021 銷退單', ['->10/01 問過了']]], 'CWIN301020 銷貨單\n\nCWIN301021 銷退單\n\t->10/01 問過了\n']);
-    const add = ent.addEntry(ent.addEntry('', { title: 'CWIN301020 銷貨單', body: '' }), { title: 'CWIN301021 銷退單', body: '問過了' });
-    check('C19 新增：光頭後面再加一筆有內容的光頭，還是兩筆', titles(add), [['CWIN301020 銷貨單', []], ['CWIN301021 銷退單', ['問過了']]]);
-    const three = 'CWMM3030 備料維護\n討論規格問題\n\t開會\nCWIN301020 銷貨單\n\t改權限\n';
+      [[['DMIN501020 銷貨單', []], ['DMIN501021 銷退單', ['->10/01 問過了']]], 'DMIN501020 銷貨單\n\nDMIN501021 銷退單\n\t->10/01 問過了\n']);
+    const add = ent.addEntry(ent.addEntry('', { title: 'DMIN501020 銷貨單', body: '' }), { title: 'DMIN501021 銷退單', body: '問過了' });
+    check('C19 新增：光頭後面再加一筆有內容的光頭，還是兩筆', titles(add), [['DMIN501020 銷貨單', []], ['DMIN501021 銷退單', ['問過了']]]);
+    const three = 'DMMM2040 備料維護\n討論規格問題\n\t開會\nDMIN501020 銷貨單\n\t改權限\n';
     const del = ent.deleteEntry(three, 1, ent.listEntries(three)[1].raw);
-    check('C19 刪除：刪掉中間那筆，前後兩筆不併', titles(del), [['CWMM3030 備料維護', []], ['CWIN301020 銷貨單', ['改權限']]]);
-    const ed = ent.editEntry(three, 1, ent.listEntries(three)[1].raw, { title: 'CWIN301099 測試單', body: '改了' });
-    check('C19 編輯：改成光頭標題，前面的光頭不黏過來', titles(ed), [['CWMM3030 備料維護', []], ['CWIN301099 測試單', ['改了']], ['CWIN301020 銷貨單', ['改權限']]]);
-    const two = 'CWMM3030 備料維護\n\t備料\nCWIN301020 銷貨單\n\t改權限\n';
-    const cleared = ent.editEntry(two, 0, ent.listEntries(two)[0].raw, { title: 'CWMM3030 備料維護', body: '' });
-    check('C19 編輯：清空內容，不黏到下一筆', titles(cleared), [['CWMM3030 備料維護', []], ['CWIN301020 銷貨單', ['改權限']]]);
-    const todo = 'CWIN301021 銷退單 [待回覆]\n\t->10/01 查\n';
+    check('C19 刪除：刪掉中間那筆，前後兩筆不併', titles(del), [['DMMM2040 備料維護', []], ['DMIN501020 銷貨單', ['改權限']]]);
+    const ed = ent.editEntry(three, 1, ent.listEntries(three)[1].raw, { title: 'DMIN501099 測試單', body: '改了' });
+    check('C19 編輯：改成光頭標題，前面的光頭不黏過來', titles(ed), [['DMMM2040 備料維護', []], ['DMIN501099 測試單', ['改了']], ['DMIN501020 銷貨單', ['改權限']]]);
+    const two = 'DMMM2040 備料維護\n\t備料\nDMIN501020 銷貨單\n\t改權限\n';
+    const cleared = ent.editEntry(two, 0, ent.listEntries(two)[0].raw, { title: 'DMMM2040 備料維護', body: '' });
+    check('C19 編輯：清空內容，不黏到下一筆', titles(cleared), [['DMMM2040 備料維護', []], ['DMIN501020 銷貨單', ['改權限']]]);
+    const todo = 'DMIN501021 銷退單 [待回覆]\n\t->10/01 查\n';
     const { rest, taken } = ent.takeEntry(todo, 0, ent.listEntries(todo)[0].raw);
-    const done = ent.appendLines('CWMM3030 備料維護\n', taken);
-    check('C19 處理完：搬進來的接在光頭後面，不黏', [rest, titles(done)], ['', [['CWMM3030 備料維護', []], ['CWIN301021 銷退單', ['->10/01 查']]]]);
-    check('C19 不會黏的照原樣接、不多空行', ent.addEntry('討論規格問題\n\t開會\n', { title: 'CWIN301020 銷貨單', body: '' }), '討論規格問題\n\t開會\nCWIN301020 銷貨單\n');
+    const done = ent.appendLines('DMMM2040 備料維護\n', taken);
+    check('C19 處理完：搬進來的接在光頭後面，不黏', [rest, titles(done)], ['', [['DMMM2040 備料維護', []], ['DMIN501021 銷退單', ['->10/01 查']]]]);
+    check('C19 不會黏的照原樣接、不多空行', ent.addEntry('討論規格問題\n\t開會\n', { title: 'DMIN501020 銷貨單', body: '' }), '討論規格問題\n\t開會\nDMIN501020 銷貨單\n');
     const orphan = '\t沒有標題的內容\n';
     ok('C19 隔了空行還是會黏（沒有標題的內容接在後面）→ 報錯、不寫',
       throws(() => ent.appendLines('討論規格問題\n\t開會\n', ent.takeEntry(orphan, 0, ent.listEntries(orphan)[0].raw).taken)));
@@ -307,11 +307,11 @@ async function run() {
 
   /* ---------- 剪貼簿（見 開發筆記 D093；原本叫暫存，D096） ---------- */
   {
-    const text = '週報開頭\n\t各位好，\n\t\n\t本週進度如下：\n\t\t1. 程式\n\n測試帳號 [待回覆] ^3\n\tcm8 / 1234\nCWIN301020 銷貨單\nCWIN301021 銷退單\n\t若登入者…\n';
+    const text = '週報開頭\n\t各位好，\n\t\n\t本週進度如下：\n\t\t1. 程式\n\n測試帳號 [待回覆] ^3\n\tcm8 / 1234\nDMIN501020 銷貨單\nDMIN501021 銷退單\n\t若登入者…\n';
     const l = snip.listSnips(text);
     check('SN1 標題、內文：內文中間的空行（只有 Tab）留著、更深的縮排留 Tab；行尾 [待回覆] ^3 不拆；連續兩行標題各一筆',
       l.map(s => [s.index, s.title, s.body]),
-      [[0, '週報開頭', ['各位好，', '', '本週進度如下：', '\t1. 程式']], [1, '測試帳號 [待回覆] ^3', ['cm8 / 1234']], [2, 'CWIN301020 銷貨單', []], [3, 'CWIN301021 銷退單', ['若登入者…']]]);
+      [[0, '週報開頭', ['各位好，', '', '本週進度如下：', '\t1. 程式']], [1, '測試帳號 [待回覆] ^3', ['cm8 / 1234']], [2, 'DMIN501020 銷貨單', []], [3, 'DMIN501021 銷退單', ['若登入者…']]]);
     check('SN1 原文：那一筆的行，後面隔開的空行不算', l[0].raw, '週報開頭\n\t各位好，\n\t\n\t本週進度如下：\n\t\t1. 程式');
     check('SN1 外面改的：空白縮排、真的空行夾在內文中間、CRLF、第一個標題前面的內文、行尾空白',
       snip.listSnips('\t沒有標題的\r\nSQL  \r\n    SELECT *\r\n\r\n\r\n\t    WHERE 1=1\r\n\r\n下一筆\r\n\t嗨').map(s => [s.title, s.body]),
@@ -349,11 +349,11 @@ async function run() {
     const top = at => ({ cat: -1, at });
     const m1 = snip.moveSnip(text, 0, l[0].raw, top(3));
     check('SN5 往下搬到最後：那一筆的行原封不動接在最後一筆後面，中間的空行留在原地',
-      m1, '\n測試帳號 [待回覆] ^3\n\tcm8 / 1234\nCWIN301020 銷貨單\nCWIN301021 銷退單\n\t若登入者…\n週報開頭\n\t各位好，\n\t\n\t本週進度如下：\n\t\t1. 程式\n');
+      m1, '\n測試帳號 [待回覆] ^3\n\tcm8 / 1234\nDMIN501020 銷貨單\nDMIN501021 銷退單\n\t若登入者…\n週報開頭\n\t各位好，\n\t\n\t本週進度如下：\n\t\t1. 程式\n');
     check('SN5 搬完讀回來：順序變了、每一筆的標題內文一樣', snip.listSnips(m1).map(s => [s.title, s.body]), [1, 2, 3, 0].map(i => [l[i].title, l[i].body]));
     check('SN5 往上搬到最前面', snip.moveSnip(text, 3, l[3].raw, top(0)),
-      'CWIN301021 銷退單\n\t若登入者…\n週報開頭\n\t各位好，\n\t\n\t本週進度如下：\n\t\t1. 程式\n\n測試帳號 [待回覆] ^3\n\tcm8 / 1234\nCWIN301020 銷貨單\n');
-    check('SN5 沒有內文的往上一格：插在上一筆前面', snip.moveSnip(text, 2, l[2].raw, top(1)).split('\n').slice(5, 9), ['', 'CWIN301020 銷貨單', '測試帳號 [待回覆] ^3', '\tcm8 / 1234']);
+      'DMIN501021 銷退單\n\t若登入者…\n週報開頭\n\t各位好，\n\t\n\t本週進度如下：\n\t\t1. 程式\n\n測試帳號 [待回覆] ^3\n\tcm8 / 1234\nDMIN501020 銷貨單\n');
+    check('SN5 沒有內文的往上一格：插在上一筆前面', snip.moveSnip(text, 2, l[2].raw, top(1)).split('\n').slice(5, 9), ['', 'DMIN501020 銷貨單', '測試帳號 [待回覆] ^3', '\tcm8 / 1234']);
     check('SN5 往下一格', snip.listSnips(snip.moveSnip(text, 1, l[1].raw, top(2))).map(s => s.title), [l[0].title, l[2].title, l[1].title, l[3].title]);
     const orphan = '\t孤兒\nA\n\tx\nB\n\ty\n';
     check('SN5 開頭有沒標題的內文：別筆可以搬到它後面', snip.moveSnip(orphan, 2, 'B\n\ty', top(1)), '\t孤兒\nB\n\ty\nA\n\tx\n');
@@ -594,43 +594,43 @@ async function run() {
   /* ---------- 搜尋、時間軸、未結（見 開發筆記 D022、D023） ---------- */
   {
     const idx = srch.buildIndex([
-      { src: '2026-01-10', text: 'CWMM3030 備料調撥 BUG ^7 [待回覆]\n\t撥出庫別要檢查\n雅琦問題：發票作廢 ^8 [完成]\nCWIN301020 銷貨單 [待處理]\n' },
-      { src: '2026-01-12', text: 'Cwmm3030 備料調撥 ^7 [完成]\n\t->改好了\n雅琦問題：發票作廢 ^8 [待處理]\n\t->又出現\n' },
-      { src: 'todo', text: '週報\n-MAIL 趙縈問題 閃退 ^9\n' },
+      { src: '2026-01-10', text: 'DMMM2040 備料調撥 BUG ^7 [待回覆]\n\t撥出庫別要檢查\n美玲問題：發票作廢 ^8 [完成]\nDMIN501020 銷貨單 [待處理]\n' },
+      { src: '2026-01-12', text: 'Dmmm2040 備料調撥 ^7 [完成]\n\t->改好了\n美玲問題：發票作廢 ^8 [待處理]\n\t->又出現\n' },
+      { src: 'todo', text: '週報\n-MAIL 志明問題 閃退 ^9\n' },
     ]);
     const key = x => x.src + '#' + x.index;
-    check('S1 搜尋：每個詞都要有、不分大小寫、新的在前', srch.search(idx, 'cwmm3030 庫別').map(key), ['2026-01-10#0']);
+    check('S1 搜尋：每個詞都要有、不分大小寫、新的在前', srch.search(idx, 'dmmm2040 庫別').map(key), ['2026-01-10#0']);
     check('S1 搜尋：內容也算', srch.search(idx, '又出現').map(key), ['2026-01-12#1']);
     check('S1 搜尋：待辦區也找得到、排最前面', srch.search(idx, '問題').map(key), ['todo#1', '2026-01-12#1', '2026-01-10#1']);
     check('S1 空字串不搜', srch.search(idx, '   '), []);
-    check('S2 代號時間軸：大小寫算同一支、舊的在前', srch.timelineByCode(idx, 'cwmm3030').map(key), ['2026-01-10#0', '2026-01-12#0']);
+    check('S2 代號時間軸：大小寫算同一支、舊的在前', srch.timelineByCode(idx, 'dmmm2040').map(key), ['2026-01-10#0', '2026-01-12#0']);
     check('S3 事件時間軸', srch.timelineByEvent(idx, 8).map(key), ['2026-01-10#1', '2026-01-12#1']);
     check('S5 最大事件編號（含待辦區）', srch.maxEvent(idx), 9);
   }
   {
     // 標記清單（見 開發筆記 D072）：行尾有 [標記] 的，舊的在前；帶原文，拿來取消標記對得上
-    const text12 = '雅琦問題：發票作廢 ^8 [標記]\n\t->又出現\nCWMM3030 先[標記]再說\n';
+    const text12 = '美玲問題：發票作廢 ^8 [標記]\n\t->又出現\nDMMM2040 先[標記]再說\n';
     const idx = srch.buildIndex([
       { src: '2026-01-12', text: text12 },
-      { src: '2026-01-10', text: 'CWMM3030 備料調撥 [標記]\n\t撥出庫別要檢查\nCWIN301020 銷貨單\n' },
+      { src: '2026-01-10', text: 'DMMM2040 備料調撥 [標記]\n\t撥出庫別要檢查\nDMIN501020 銷貨單\n' },
       { src: 'todo', text: '週報\n' },
     ]);
     const fl = srch.flaggedItems(idx);
     check('S6 標記清單：只列行尾有 [標記] 的、舊的在前', fl.map(x => [x.src, x.index, x.title, x.flagged]),
-      [['2026-01-10', 0, 'CWMM3030 備料調撥', true], ['2026-01-12', 0, '雅琦問題：發票作廢', true]]);
+      [['2026-01-10', 0, 'DMMM2040 備料調撥', true], ['2026-01-12', 0, '美玲問題：發票作廢', true]]);
     check('S6 帶的原文跟 listEntries 一樣（取消標記用）', fl[1].raw, ent.listEntries(text12)[0].raw);
     check('S6 搜尋結果也帶標記', srch.search(idx, '備料').map(x => x.flagged), [true]);
     check('S6 沒有標記的：空的', srch.flaggedItems(srch.buildIndex([{ src: 'todo', text: '週報\n' }])), []);
     // 分類（見 開發筆記 D076）：清單、搜尋結果都帶 flagCat，未分類是 null
-    const idx7 = srch.buildIndex([{ src: '2026-01-12', text: '雅琦問題 [標記:等客戶]\nCWMM3030 備料 [標記]\nCWIN301020 銷貨單\n' }]);
-    check('S7 標記清單帶分類、未分類是 null', srch.flaggedItems(idx7).map(x => [x.title, x.flagCat]), [['雅琦問題', '等客戶'], ['CWMM3030 備料', null]]);
-    check('S7 搜尋結果也帶分類', srch.search(idx7, '雅琦').map(x => x.flagCat), ['等客戶']);
+    const idx7 = srch.buildIndex([{ src: '2026-01-12', text: '美玲問題 [標記:等客戶]\nDMMM2040 備料 [標記]\nDMIN501020 銷貨單\n' }]);
+    check('S7 標記清單帶分類、未分類是 null', srch.flaggedItems(idx7).map(x => [x.title, x.flagCat]), [['美玲問題', '等客戶'], ['DMMM2040 備料', null]]);
+    check('S7 搜尋結果也帶分類', srch.search(idx7, '美玲').map(x => x.flagCat), ['等客戶']);
   }
   {
     // 回顧（見 開發筆記 D087）：from～to（含頭尾）每一天的已處理，舊的在前；範圍外、待辦區不算
     const idx = srch.buildIndex([
-      { src: '2026-01-19', text: 'CWMM3030 備料調撥 ^7 [標記:等客戶]\n\t->改好了\n雅琦問題\n' },
-      { src: '2026-01-12', text: 'CWIN301020 銷貨單\n' },
+      { src: '2026-01-19', text: 'DMMM2040 備料調撥 ^7 [標記:等客戶]\n\t->改好了\n美玲問題\n' },
+      { src: '2026-01-12', text: 'DMIN501020 銷貨單\n' },
       { src: '2026-01-25', text: '週日加班\n' },
       { src: '2026-01-26', text: '下週一\n' },
       { src: '2026-01-11', text: '上週日\n' },
@@ -645,19 +645,19 @@ async function run() {
   }
   {
     // 前情（見 開發筆記 D171）：同一個事件編號、排在前面的每一筆，舊的在前；第一筆、沒編號的不帶
-    const text12 = 'CWMM3030 備料調撥 ^8\n\t->台應說是排程重送\nCWMM3030 備料調撥 ^8\n\t->同一天第二筆\n';
+    const text12 = 'DMMM2040 備料調撥 ^8\n\t->總務說是排程重送\nDMMM2040 備料調撥 ^8\n\t->同一天第二筆\n';
     const idx = srch.buildIndex([
       { src: '2026-01-20', text: '備料調撥後續 ^8\n\t->改了標題\n只記一次 ^9\n\t內容\n' },
       { src: '2026-01-12', text: text12 },
-      { src: '2026-01-10', text: 'CWMM3030  備料調撥 ^8\n\t撥出庫別要檢查\n\t->先不改\n雅琦問題\n' },
+      { src: '2026-01-10', text: 'DMMM2040  備料調撥 ^8\n\t撥出庫別要檢查\n\t->先不改\n美玲問題\n' },
       { src: 'todo', text: '週報\n' },
     ]);
     const pri = x => (x.prior ? x.prior.map(p => [p.src, p.title, p.body]) : null);
     const day12 = srch.withPrior(idx, srch.rangeItems(idx, '2026-01-12', '2026-01-12'));
     check('S9 同一天第一筆：帶更早那天的；標題只差空白不帶標題；內容照原本的行', pri(day12[0]), [['2026-01-10', null, ['撥出庫別要檢查', '->先不改']]]);
-    check('S9 同一天第二筆：連同一天前面那筆也帶、舊的在前', pri(day12[1]).map(p => p[0] + p[2].join('')), ['2026-01-10撥出庫別要檢查->先不改', '2026-01-12->台應說是排程重送']);
+    check('S9 同一天第二筆：連同一天前面那筆也帶、舊的在前', pri(day12[1]).map(p => p[0] + p[2].join('')), ['2026-01-10撥出庫別要檢查->先不改', '2026-01-12->總務說是排程重送']);
     const day20 = srch.withPrior(idx, srch.rangeItems(idx, '2026-01-20', '2026-01-20'));
-    check('S9 標題不一樣的：前情帶標題', pri(day20[0]).map(p => p[1]), ['CWMM3030  備料調撥', 'CWMM3030 備料調撥', 'CWMM3030 備料調撥']);
+    check('S9 標題不一樣的：前情帶標題', pri(day20[0]).map(p => p[1]), ['DMMM2040  備料調撥', 'DMMM2040 備料調撥', 'DMMM2040 備料調撥']);
     check('S9 只有一筆的編號：不帶', 'prior' in day20[1], false);
     const day10 = srch.withPrior(idx, srch.rangeItems(idx, '2026-01-10', '2026-01-10'));
     check('S9 第一筆、沒有編號的：不帶', day10.map(x => 'prior' in x), [false, false]);
@@ -673,48 +673,48 @@ async function run() {
   /* ---------- 自動補完的候選（見 開發筆記 D031、D032、D054） ---------- */
   {
     const lc = t => leadCodeName(headMeta(t));
-    check('A1 代號＋程式名稱', lc('CWIN301020 銷貨單 BUG 異動送貨地址'), { code: 'CWIN301020', name: '銷貨單', text: 'CWIN301020 銷貨單' });
-    check('A1 括號算名稱、黏在後面的 BUG 去掉', lc('CWCS6123 銷項發票開立作業(賀眾)BUG').text, 'CWCS6123 銷項發票開立作業(賀眾)');
-    check('A1 代號和名稱中間的空白（兩個空白、Tab）變一個空白', [lc('TX_SalesR_AMailNotice  郵件通知折讓證明單開立函式 新程式撰寫').text, lc('CWIN3010Posting\t進銷庫存單據過帳函式').text],
-      ['TX_SalesR_AMailNotice 郵件通知折讓證明單開立函式', 'CWIN3010Posting 進銷庫存單據過帳函式']);
-    check('A1 代號和名稱原本黏著的照黏', lc('EHRS手機版 畫面').text, 'EHRS手機版');
-    check('A1 後面接類型字：只有代號', lc('CWIN3010Import BB'), { code: 'CWIN3010Import', name: '', text: 'CWIN3010Import' });
-    check('A1 後面接「XX問題」：只有代號', lc('EMERP 雅琦問題 作業逾時').name, '');
-    check('A1 後面有句讀：只有代號', lc('EMERP EMERP登錄、主框架').name, '');
-    check('A1 後面是另一支代號：只有代號', lc('CWIN301021 CWIN301022 銷退單').name, '');
-    check('A1 行尾標記、事件編號不算名稱', lc('CWMM3030 ^3 [待回覆]').name, '');
-    check('A1 行首不是代號：null', lc('看CWIN301010 進貨單'), null);
+    check('A1 代號＋程式名稱', lc('DMIN501020 銷貨單 BUG 修改收件地址'), { code: 'DMIN501020', name: '銷貨單', text: 'DMIN501020 銷貨單' });
+    check('A1 括號算名稱、黏在後面的 BUG 去掉', lc('DMCS7223 銷項發票開立作業(甲公司)BUG').text, 'DMCS7223 銷項發票開立作業(甲公司)');
+    check('A1 代號和名稱中間的空白（兩個空白、Tab）變一個空白', [lc('FN_Quote_BMailSend  郵件通知報價單寄送函式 新程式撰寫').text, lc('DMIN5010Posting\t單據過帳共用函式').text],
+      ['FN_Quote_BMailSend 郵件通知報價單寄送函式', 'DMIN5010Posting 單據過帳共用函式']);
+    check('A1 代號和名稱原本黏著的照黏', lc('STAFF手機版 畫面').text, 'STAFF手機版');
+    check('A1 後面接類型字：只有代號', lc('DMIN5010Import BB'), { code: 'DMIN5010Import', name: '', text: 'DMIN5010Import' });
+    check('A1 後面接「XX問題」：只有代號', lc('PORTAL 美玲問題 作業逾時').name, '');
+    check('A1 後面有句讀：只有代號', lc('PORTAL PORTAL登錄、主框架').name, '');
+    check('A1 後面是另一支代號：只有代號', lc('DMIN501021 DMIN501022 銷退單').name, '');
+    check('A1 行尾標記、事件編號不算名稱', lc('DMMM2040 ^3 [待回覆]').name, '');
+    check('A1 行首不是代號：null', lc('看DMIN501010 進貨單'), null);
     check('A1 沒有代號：null', lc('週報'), null);
 
     const sg = srch.suggestions(srch.buildIndex([
-      { src: '2026-01-10', text: 'CWMM3030 備料維護 BUG\n\t欄位 MF10159 要拿掉\nCWIN301020 銷貨單\n秀屏問題 進貨單\n' },
-      { src: '2026-01-12', text: 'CWMM3030 備料調撥 BUG\n\t->改好了 MF10159\nCWIN3010Import BB\n' },
-      { src: 'todo', text: 'CWIN301021 銷退單 先[MF10159]折讓\nWaacCpaApp2026\n' },
+      { src: '2026-01-10', text: 'DMMM2040 備料維護 BUG\n\t欄位 AA20001 要拿掉\nDMIN501020 銷貨單\n秀英問題 進貨單\n' },
+      { src: '2026-01-12', text: 'DMMM2040 備料調撥 BUG\n\t->改好了 AA20001\nDMIN5010Import BB\n' },
+      { src: 'todo', text: 'DMIN501021 銷退單 先[AA20001]折讓\nDemoTaxApp2026\n' },
     ]));
     const ts = x => x.map(y => y.t);
     check('A2 標題候選：「代號＋程式名稱」和整行標題；一樣多次的新的在前（同一天後面的較新）、待辦區排最後', ts(sg.titles),
-      ['CWIN3010Import', 'CWIN3010Import BB', 'CWMM3030 備料調撥', 'CWMM3030 備料調撥 BUG', '秀屏問題 進貨單', 'CWIN301020 銷貨單',
-        'CWMM3030 備料維護', 'CWMM3030 備料維護 BUG', 'WaacCpaApp2026', 'CWIN301021 銷退單', 'CWIN301021 銷退單 先[MF10159]折讓']);
-    const sg2 = srch.suggestions(srch.buildIndex([{ src: '2026-01-10', text: 'CWMM3030 BUG\nCWMM3030 備料維護\nCWIN9011\n' }]));
-    check('A2 同一支代號有帶名稱的寫法，就不列光代號（整行標題不只代號的照列）', ts(sg2.titles), ['CWIN9011', 'CWMM3030 備料維護', 'CWMM3030 BUG']);
+      ['DMIN5010Import', 'DMIN5010Import BB', 'DMMM2040 備料調撥', 'DMMM2040 備料調撥 BUG', '秀英問題 進貨單', 'DMIN501020 銷貨單',
+        'DMMM2040 備料維護', 'DMMM2040 備料維護 BUG', 'DemoTaxApp2026', 'DMIN501021 銷退單', 'DMIN501021 銷退單 先[AA20001]折讓']);
+    const sg2 = srch.suggestions(srch.buildIndex([{ src: '2026-01-10', text: 'DMMM2040 BUG\nDMMM2040 備料維護\nDMIN9011\n' }]));
+    check('A2 同一支代號有帶名稱的寫法，就不列光代號（整行標題不只代號的照列）', ts(sg2.titles), ['DMIN9011', 'DMMM2040 備料維護', 'DMMM2040 BUG']);
     const sg3 = srch.suggestions(srch.buildIndex([
-      { src: '2026-01-10', text: 'CWMM3030 備料維護 BUG\n週報\n' },
-      { src: '2026-01-11', text: 'CWMM3030 備料維護 施工中\n週報 [待回覆]\n' },
-      { src: '2026-01-12', text: 'CWMM3030 備料調撥 BUG ^3\n' },
+      { src: '2026-01-10', text: 'DMMM2040 備料維護 BUG\n週報\n' },
+      { src: '2026-01-11', text: 'DMMM2040 備料維護 施工中\n週報 [待回覆]\n' },
+      { src: '2026-01-12', text: 'DMMM2040 備料調撥 BUG ^3\n' },
     ]));
     check('A2 用過越多次越前面；行尾標記、事件編號拿掉才算；「代號＋程式名稱」算幾行標題這樣開頭', sg3.titles.map(x => `${x.t}:${x.n}`),
-      ['週報:2', 'CWMM3030 備料維護:2', 'CWMM3030 備料調撥:1', 'CWMM3030 備料調撥 BUG:1', 'CWMM3030 備料維護 施工中:1', 'CWMM3030 備料維護 BUG:1']);
+      ['週報:2', 'DMMM2040 備料維護:2', 'DMMM2040 備料調撥:1', 'DMMM2040 備料調撥 BUG:1', 'DMMM2040 備料維護 施工中:1', 'DMMM2040 備料維護 BUG:1']);
     check('A3 搜尋字：代號（含內容）、程式名稱、人名；出現在越多筆越前面，一樣多的新的在前；方括號裡的標題字不算', ts(sg.words),
-      ['CWMM3030', 'MF10159', 'CWIN3010Import', '備料調撥', '秀屏', '銷貨單', 'CWIN301020', '備料維護', 'WaacCpaApp2026', '銷退單', 'CWIN301021']);
+      ['DMMM2040', 'AA20001', 'DMIN5010Import', '備料調撥', '秀英', '銷貨單', 'DMIN501020', '備料維護', 'DemoTaxApp2026', '銷退單', 'DMIN501021']);
     const sg4 = srch.suggestions(srch.buildIndex([
-      { src: '2026-01-10', text: 'CWMM3030 備料維護\n\t1.新程式\n\t->已上版\n' },
-      { src: '2026-01-11', text: 'CWIN301020 銷貨單\n\t->已上版\n\t1.新程式\n' },
-      { src: '2026-01-12', text: 'CWIN301020  銷貨單\n\t->已上版\n\tWD2MVAT\t發票資料檔\n' },
+      { src: '2026-01-10', text: 'DMMM2040 備料維護\n\t1.新程式\n\t->已上版\n' },
+      { src: '2026-01-11', text: 'DMIN501020 銷貨單\n\t->已上版\n\t1.新程式\n' },
+      { src: '2026-01-12', text: 'DMIN501020  銷貨單\n\t->已上版\n\tTB2ITEM\t品項資料檔\n' },
     ]));
     check('A4 內文候選：一行一行、用過越多次越前面；記下寫在哪些標題底下；空白變一個空白', sg4.lines,
-      [{ t: '->已上版', n: 3, heads: ['CWIN301020 銷貨單', 'CWMM3030 備料維護'] },
-        { t: '1.新程式', n: 2, heads: ['CWIN301020 銷貨單', 'CWMM3030 備料維護'] },
-        { t: 'WD2MVAT 發票資料檔', n: 1, heads: ['CWIN301020 銷貨單'] }]);
+      [{ t: '->已上版', n: 3, heads: ['DMIN501020 銷貨單', 'DMMM2040 備料維護'] },
+        { t: '1.新程式', n: 2, heads: ['DMIN501020 銷貨單', 'DMMM2040 備料維護'] },
+        { t: 'TB2ITEM 品項資料檔', n: 1, heads: ['DMIN501020 銷貨單'] }]);
   }
 
   /* ---------- 版本號（見 開發筆記 D039）：x.y.z，package.json 跟 package-lock.json 兩處一致 ---------- */
@@ -872,23 +872,23 @@ async function run() {
     const md = exp.toMarkdown({
       title: '工作紀錄 T',
       days: [
-        { date: '2026-01-21', text: 'CWIN301021 銷退單 BUG ^3\n\t參數未勾\n\t\t子項目\n雅琦問題：發票作廢 [待回覆]\n\t->雅琪問台應看看\n' },
+        { date: '2026-01-21', text: 'DMIN501021 銷退單 BUG ^3\n\t參數未勾\n\t\t子項目\n美玲問題：發票作廢 [待回覆]\n\t->美玲問總務看看\n' },
         { date: '2026-01-22', text: '\n' },
         { date: '2026-01-23', text: 'TX_A\nTX_B\n\t共用內容\n\t1. 第一點\n\t1.控管\n\t- 不是清單\n' },
       ],
-      todo: '週報 [隱藏] [待回覆]\n-MAIL 趙縈問題\n',
+      todo: '週報 [隱藏] [待回覆]\n-MAIL 志明問題\n',
     });
     check('X1 日期標題帶星期、每行標題是一個小標題（原文，^編號、狀態照寫）、內容是清單；多的 Tab 變下一層、其他字原樣（-> 不改、不跳脫）；' +
       '沒寫東西的日子不列；共用內容的標題連著寫；全部的最後接待處理（含隱藏）', md.split('\n'), [
       '# 工作紀錄 T', '',
       '## 2026-01-21（三）', '',
-      '### CWIN301021 銷退單 BUG ^3', '', '- 參數未勾', '  - 子項目', '',
-      '### 雅琦問題：發票作廢 [待回覆]', '', '- ->雅琪問台應看看', '',
+      '### DMIN501021 銷退單 BUG ^3', '', '- 參數未勾', '  - 子項目', '',
+      '### 美玲問題：發票作廢 [待回覆]', '', '- ->美玲問總務看看', '',
       '## 2026-01-23（五）', '',
       '### TX_A', '### TX_B', '', '- 共用內容', '- 1. 第一點', '- 1.控管', '- - 不是清單', '',
       '## 待處理', '',
       '### 週報 [隱藏] [待回覆]', '',
-      '### -MAIL 趙縈問題', '',
+      '### -MAIL 志明問題', '',
     ]);
     check('X1 沒給待辦區就不接', exp.toMarkdown({ title: 'T', days: [{ date: '2026-01-21', text: 'A程式\n' }] }), '# T\n\n## 2026-01-21（三）\n\n### A程式\n');
     check('X1 前面沒有標題的內容：直接列在日期底下', exp.toMarkdown({ title: 'T', days: [{ date: '2026-01-21', text: '\t沒有標題的內容\n' }] }),
@@ -899,12 +899,12 @@ async function run() {
   {
     const days = [
       // 前面沒有標題的內容、^編號、隱藏＋狀態、-> 前後的空白、多層 Tab、Tab 後面接空白、空白縮排（D008）、沒縮排的「1.」內容（D008）
-      { date: '2026-01-21', text: '\t沒有標題的內容\n\nCWIN301021 銷退單 BUG ^3 [待回覆]\n\t->改好了\n\t -> 施工中\n\t\t子項目\n\t\t\t孫項目\n\t  兩個空白\n    空白縮排\n1. 沒縮排的內容\n\n\t中間空一行\n' },
+      { date: '2026-01-21', text: '\t沒有標題的內容\n\nDMIN501021 銷退單 BUG ^3 [待回覆]\n\t->改好了\n\t -> 施工中\n\t\t子項目\n\t\t\t孫項目\n\t  兩個空白\n    空白縮排\n1. 沒縮排的內容\n\n\t中間空一行\n' },
       // 共用內容（光頭連著）、不共用（不是光頭）、空行隔開的光頭、內容開頭像 Markdown 語法或反斜線、標題裡有 / 和 #
-      { date: '2026-01-23', text: 'TX_A\nTX_B\n\t共用內容\neWCH3050 其他費用申請 BUG\nCWIN301021 銷退單 BUG\n\t只屬於最後一行\nTX_C\n\nTX_D\n\t只屬於 TX_D\n#主題 A / B ### C\n\t- 不是清單\n\t# 不是標題\n\t\\\\server\\share\n\t1\\. 原本就有反斜線\n\t→ 原本就是箭頭\n' },
+      { date: '2026-01-23', text: 'TX_A\nTX_B\n\t共用內容\neEXP4050 其他費用申請 BUG\nDMIN501021 銷退單 BUG\n\t只屬於最後一行\nTX_C\n\nTX_D\n\t只屬於 TX_D\n#主題 A / B ### C\n\t- 不是清單\n\t# 不是標題\n\t\\\\server\\share\n\t1\\. 原本就有反斜線\n\t→ 原本就是箭頭\n' },
       { date: '2026-01-24', text: 'A沒內容\nB也沒內容\n' },
     ];
-    const todo = '週報 [隱藏] [待回覆]\n-MAIL 趙縈問題\n\t->問過了\n';
+    const todo = '週報 [隱藏] [待回覆]\n-MAIL 志明問題\n\t->問過了\n';
     const md = exp.toMarkdown({ title: 'T', days, todo });
     const back = exp.parse(md);
     check('X2 匯回的日子跟匯出的一樣', back.days.map(d => d.date), days.map(d => d.date));
@@ -940,7 +940,7 @@ async function run() {
     const src = {
       title: 'T', from: '2026-01-21', to: '2026-01-23', all: true,
       days: [
-        { date: '2026-01-21', text: 'CWIN301021 銷退單 BUG ^3 [標記:等客戶]\n\t參數未勾\n\t\t子項目\n    空白縮排\n雅琦問題：發票作廢 [待回覆]\n\t->問台應\n' },
+        { date: '2026-01-21', text: 'DMIN501021 銷退單 BUG ^3 [標記:等客戶]\n\t參數未勾\n\t\t子項目\n    空白縮排\n美玲問題：發票作廢 [待回覆]\n\t->問總務\n' },
         { date: '2026-01-22', text: '\n' },
         { date: '2026-01-23', text: 'TX_A\nTX_B\n\t共用內容\n' },
       ],
@@ -952,9 +952,9 @@ async function run() {
     const e0 = d.days[0].entries[0];
     check('EX1 每一筆：標題原文、標題（不含行尾標記和 ^編號）、內容（第一層縮排拿掉、更深的留 Tab、空白縮排也拿掉）、標記、分類、事件、代號、類型',
       [e0.heads, e0.title, e0.body, e0.status, e0.hidden, e0.flagged, e0.flagCat, e0.event, e0.codes, e0.types],
-      [['CWIN301021 銷退單 BUG ^3 [標記:等客戶]'], 'CWIN301021 銷退單 BUG', ['參數未勾', '\t子項目', '空白縮排'], null, false, true, '等客戶', 3, ['CWIN301021'], ['BUG']]);
+      [['DMIN501021 銷退單 BUG ^3 [標記:等客戶]'], 'DMIN501021 銷退單 BUG', ['參數未勾', '\t子項目', '空白縮排'], null, false, true, '等客戶', 3, ['DMIN501021'], ['BUG']]);
     check('EX1 狀態、人名；共用內容的標題是一筆、標題用 \\n 接', [d.days[0].entries[1].status, d.days[0].entries[1].people, d.days[1].entries.map(e => [e.heads, e.title, e.body])],
-      ['待回覆', ['雅琦'], [[['TX_A', 'TX_B'], 'TX_A\nTX_B', ['共用內容']]]]);
+      ['待回覆', ['美玲'], [[['TX_A', 'TX_B'], 'TX_A\nTX_B', ['共用內容']]]]);
     check('EX1 待處理：原文和拆好的（隱藏、狀態）', [d.todo.text, d.todo.entries.map(e => [e.title, e.hidden, e.status])], [src.todo, [['週報', true, '待回覆']]]);
     check('EX1 沒給待處理是 null、all 是 false', [fmts.exportData({ ...src, all: undefined, todo: null }).todo, fmts.exportData({ ...src, all: undefined, todo: null }).all], [null, false]);
     ok('EX1 每一筆只有說好的欄位（AI 的 prompt 照這個寫，D079）', d.days.flatMap(x => x.entries).every(e =>
@@ -991,7 +991,7 @@ async function run() {
     const c1 = cells(z.files['xl/worksheets/sheet1.xml'].text);
     check('XL1 工作紀錄：第一列欄名', ['A1', 'B1', 'C1', 'D1', 'E1', 'F1', 'G1', 'H1'].map(r => c1[r]), ['日期', '星期', '標題', '內容', '狀態', '標記', '事件', '代號']);
     check('XL1 一筆一列：日期是 Excel 的日期（2026-01-21＝46043）、星期、標題不含行尾標記、內容多行（更深一層兩個空白）、分類、事件編號是數字、代號',
-      ['A2', 'B2', 'C2', 'D2', 'E2', 'F2', 'G2', 'H2'].map(r => c1[r]), [46043, '三', 'CWIN301021 銷退單 BUG', '參數未勾\n  子項目\n空白縮排', undefined, '等客戶', 3, 'CWIN301021']);
+      ['A2', 'B2', 'C2', 'D2', 'E2', 'F2', 'G2', 'H2'].map(r => c1[r]), [46043, '三', 'DMIN501021 銷退單 BUG', '參數未勾\n  子項目\n空白縮排', undefined, '等客戶', 3, 'DMIN501021']);
     check('XL1 狀態；空的日子不列；共用內容的標題放同一格', [c1.E3, c1.A4, c1.C4, c1.D4, c1.A5], ['待回覆', 46045, 'TX_A\nTX_B', '共用內容', undefined]);
     const sh1 = z.files['xl/worksheets/sheet1.xml'].text, sty = z.files['xl/styles.xml'].text;
     ok('XL1 日期那格套日期格式、內容那格自動換行；第一列凍結、可以篩選', sh1.includes('<c r="A2" s="3">') && sty.includes('<xf numFmtId="164"') && sty.includes('formatCode="yyyy-mm-dd"')
@@ -1123,22 +1123,22 @@ async function run() {
   /* 「加進去」：一筆一筆比，一模一樣的不再加（見 開發筆記 D063） */
   {
     const merge = impUI.mergeEntries;
-    // 匯入的那天拆成 4 筆，第 3 筆是 TX_Cancel… 標題＋內容（第 3、4 行）；資料夾裡那天也有一模一樣的這筆
-    const s15 = ['WBW6121 進項發票建立作業 進貨單彙總頁面，當進貨單是現金進貨、或有付款過、或有產生傳票時，將「本次開發票金額」「本次開發票稅額」灰階。',
-      '更新26.02.SP2的WebPosBridge', 'TX_CancelEInvMailNotice TX_CancelSalesR_AMailNotice', '\t給中繼的參數調整 測試應該正常', 'Q1研發設計師職能測驗'];
-    const have15 = 'CWIN301021 銷退單 BUG\n\t參數未勾開立作廢發送通知\n' + s15.slice(2, 4).join('\n') + '\n';
+    // 匯入的那天拆成 4 筆，第 3 筆是 FN_Cancel… 標題＋內容（第 3、4 行）；資料夾裡那天也有一模一樣的這筆
+    const s15 = ['VTX7221 進項發票建立作業 明細頁面，當單據已結案、或已列印過、或有附件時，將「數量」「單價」灰階。',
+      '更新3.2.SP2的PrintBridge', 'FN_CancelOrderMailSend FN_CancelQuote_BMailSend', '\t通知設定調整過 測過正常', 'Q1新人教育訓練測驗'];
+    const have15 = 'DMIN501021 銷退單 BUG\n\t參數未勾自動通知\n' + s15.slice(2, 4).join('\n') + '\n';
     check('M4 前提：兩邊各自拆出來的筆', [parseDay(s15.join('\n')).length, parseDay(have15).length], [4, 2]);
     const r1 = merge(have15, s15.join('\n') + '\n', '2026-01-15');
     check('M4 一模一樣的那筆不加，其他照順序接在最後面', r1, { text: have15 + [s15[0], s15[1], s15[4]].join('\n') + '\n', added: 3, dup: 1 });
     check('M4 再加一次：一筆都不加、文字不變', merge(r1.text, s15.join('\n') + '\n', '2026-01-15'), { text: r1.text, added: 0, dup: 4 });
-    const spaced = 'CWIN301021 銷退單 BUG  \n\tx \n';
-    check('M4 行尾的空白不算', merge(spaced, 'CWIN301021 銷退單 BUG\n\tx\n', 'd'), { text: spaced, added: 0, dup: 1 });
-    check('M4 同樣的兩筆、資料夾裡只有一筆：加一筆', merge('Q1研發設計師職能測驗\n', 'Q1研發設計師職能測驗\nQ1研發設計師職能測驗\n', 'd'),
-      { text: 'Q1研發設計師職能測驗\nQ1研發設計師職能測驗\n', added: 1, dup: 1 });
+    const spaced = 'DMIN501021 銷退單 BUG  \n\tx \n';
+    check('M4 行尾的空白不算', merge(spaced, 'DMIN501021 銷退單 BUG\n\tx\n', 'd'), { text: spaced, added: 0, dup: 1 });
+    check('M4 同樣的兩筆、資料夾裡只有一筆：加一筆', merge('Q1新人教育訓練測驗\n', 'Q1新人教育訓練測驗\nQ1新人教育訓練測驗\n', 'd'),
+      { text: 'Q1新人教育訓練測驗\nQ1新人教育訓練測驗\n', added: 1, dup: 1 });
     // 前一筆只有光頭標題、要加的是光頭標題＋內容：直接接會變成共用內容（D009），要隔一行空行
-    ok('M4 前提：光頭標題直接接光頭標題＋內容，會拆成一筆', parseDay('CWIN301020 銷貨單\nCWIN301021 銷退單\n\t權限說明\n').length === 1);
-    check('M4 前一筆只有光頭標題：隔一行空行，還是各自一筆', merge('CWIN301020 銷貨單\n', 'CWIN301021 銷退單\n\t權限說明\n', 'd').text, 'CWIN301020 銷貨單\n\nCWIN301021 銷退單\n\t權限說明\n');
-    check('M4 前一筆不是光頭（有 BUG 類型字）：不隔空行', merge('eWCH3050 其他費用申請 BUG\n', 'CWIN301021 銷退單\n\t權限說明\n', 'd').text, 'eWCH3050 其他費用申請 BUG\nCWIN301021 銷退單\n\t權限說明\n');
+    ok('M4 前提：光頭標題直接接光頭標題＋內容，會拆成一筆', parseDay('DMIN501020 銷貨單\nDMIN501021 銷退單\n\t權限說明\n').length === 1);
+    check('M4 前一筆只有光頭標題：隔一行空行，還是各自一筆', merge('DMIN501020 銷貨單\n', 'DMIN501021 銷退單\n\t權限說明\n', 'd').text, 'DMIN501020 銷貨單\n\nDMIN501021 銷退單\n\t權限說明\n');
+    check('M4 前一筆不是光頭（有 BUG 類型字）：不隔空行', merge('eEXP4050 其他費用申請 BUG\n', 'DMIN501021 銷退單\n\t權限說明\n', 'd').text, 'eEXP4050 其他費用申請 BUG\nDMIN501021 銷退單\n\t權限說明\n');
     let nh = null;
     try { merge('A程式 BUG\n\tx\n', '\t沒有標題的內容\nB\n', '2026-01-05'); } catch (e) { nh = e.message; }
     ok('M4 開頭的內容沒有標題：接在後面會變成上一筆的內容 → 報錯，寫是哪一天', (nh || '').includes('2026-01-05 加不進去') && nh.includes('沒有標題的內容'), nh);
@@ -1974,7 +1974,7 @@ module.exports = {
   check('R5 真檔拆出來的過得了 daybook 對擴充的檢查（日期、重複、換行），原樣不變', impUI.checkParsed(parsed), { days: parsed.days, todo: parsed.todo });
   {
     /* R7：真檔每一天「加進去」只有一筆光頭標題的日子（見 開發筆記 D063）——拆出來要是那筆＋那天原本的每一筆；再加一次一筆都不加 */
-    const head = 'CWIN301020 銷貨單\n';
+    const head = 'DMIN501020 銷貨單\n';
     const raws = t => { const ls = t.split('\n'); return parseDay(t).map(e => ls.slice(e.start, e.end + 1).join('\n')); };
     const bad = [], again = [];
     let blanks = 0;
@@ -2022,17 +2022,21 @@ module.exports = {
     t0 = process.hrtime.bigint();
     const hits = srch.search(idx, '備料');
     const msSearch = Number(process.hrtime.bigint() - t0) / 1e6;
-    const tl = srch.timelineByCode(idx, 'CWMM3030');
-    const want = sources.reduce((n, s) => n + parseDay(s.text).filter(e => e.codes.some(c => c.toUpperCase() === 'CWMM3030')).length, 0);
-    check('R2 CWMM3030 時間軸筆數＝直接 parse 數出來的', tl.length, want);
+    // 拿真檔裡出現最多次的代號來對（執行時才挑，真檔的代號不寫進專案，見 開發筆記 D227）
+    const cnt = new Map();
+    for (const s of sources) for (const e of parseDay(s.text)) for (const c of new Set(e.codes.map(x => x.toUpperCase()))) cnt.set(c, (cnt.get(c) || 0) + 1);
+    const [topCode, want] = [...cnt].sort((a, b) => b[1] - a[1])[0];
+    const tl = srch.timelineByCode(idx, topCode);
+    ok('R2 前提：最多次的代號有好幾筆', want >= 2, `${want} 筆`);
+    check('R2 最多次的代號：時間軸筆數＝直接 parse 數出來的', tl.length, want);
     ok('R2 搜尋「備料」有結果', hits.length > 0);
-    console.log(`R2 ${sources.length} 份建索引 ${msBuild.toFixed(1)}ms；搜尋「備料」${hits.length} 筆 ${msSearch.toFixed(1)}ms；CWMM3030 時間軸 ${tl.length} 筆`);
+    console.log(`R2 ${sources.length} 份建索引 ${msBuild.toFixed(1)}ms；搜尋「備料」${hits.length} 筆 ${msSearch.toFixed(1)}ms；最多次的代號時間軸 ${tl.length} 筆`);
 
     /* R3：真資料的自動補完候選（見 開發筆記 D031、D032、D054）——只印數量與時間 */
     t0 = process.hrtime.bigint();
     const sg = srch.suggestions(idx);
     const msSugg = Number(process.hrtime.bigint() - t0) / 1e6;
-    ok('R3 CWMM3030 補得出程式名稱', sg.titles.some(x => x.t.startsWith('CWMM3030 ')), JSON.stringify(sg.titles.filter(x => x.t.startsWith('CWMM'))));
+    ok('R3 最多次的代號補得出程式名稱', sg.titles.some(x => x.t.toUpperCase().startsWith(topCode + ' ')));
     console.log(`R3 自動補完候選：標題 ${sg.titles.length} 個、搜尋字 ${sg.words.length} 個、內文 ${sg.lines.length} 行，${msSugg.toFixed(1)}ms`);
 
     /* R4：真資料匯出全部（見 開發筆記 D035）——日期、每筆、每行內容都在，沒有多也沒有少 */
